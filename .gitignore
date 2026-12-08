@@ -1,0 +1,9 @@
+target/
+*.class
+!src/**/*.class
+.idea/
+*.iml
+.local/
+CLAUDE.local.md
+__pycache__/
+.claude/metrics/
