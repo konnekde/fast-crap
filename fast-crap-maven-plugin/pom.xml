@@ -7,7 +7,7 @@
   <parent>
     <groupId>tech.konnek.fast-crap</groupId>
     <artifactId>fast-crap-parent</artifactId>
-    <version>1.0.1-SNAPSHOT</version>
+    <version>1.0.1</version>
   </parent>
 
   <artifactId>fast-crap-maven-plugin</artifactId>
