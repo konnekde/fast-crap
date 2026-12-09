@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Never record Claude/Anthropic as co-author. Mirrors the maintainer's global hook, which a local
+# core.hooksPath (.githooks) would otherwise bypass.
+set -euo pipefail
+sed -i -E '/^[Cc]o-[Aa]uthored-[Bb]y:.*([Cc]laude|[Aa]nthropic)/d; /Generated with \[Claude Code\]/d; /^Claude-Session:/d' "$1"
+sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$1"

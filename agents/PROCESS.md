@@ -74,10 +74,12 @@
   git config core.hooksPath .githooks
   ```
 
-- **Caveat:** `core.hooksPath` replaces any hooks directory configured elsewhere. A developer who
-  relies on a global hook (for example one that strips commit-message trailers) loses it in this
-  checkout once the local path is set. Do not treat the hook as the only line of defence: CI runs
-  the same plan check.
+- `.githooks/commit-msg` deletes AI co-author attribution from every commit message
+  (`Co-Authored-By: Claude...`/`...Anthropic`, "Generated with [Claude Code]", `Claude-Session:`).
+  No commit here carries such attribution; write none in the first place.
+- **Caveat:** `core.hooksPath` replaces any hooks directory configured elsewhere, so a global hook
+  stops running in this checkout once the local path is set; `.githooks/commit-msg` covers the
+  attribution rule for that case. CI runs the plan check too.
 - Bypass only with `SKIP=docs git commit ...`, and only with the user's say-so.
 
 ## Bash
