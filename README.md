@@ -1,10 +1,11 @@
 # fast-crap
 
-The CRAP metric for Java 21 and newer. fast-crap scores every method of your code by how complex
-it is and how little your tests run it -- read straight from the compiled class files and the
-`jacoco.exec` files your tests already leave behind. It ships as a command-line jar and a Maven
-plugin.
+fast-crap is an open-source (Apache 2.0) CRAP (Change Risk Anti-Patterns) metric tool for Java 21
+and newer. It scores every method of your code by how complex it is and how little your tests run
+it -- read straight from the compiled class files and the `jacoco.exec` files your tests already
+leave behind. It ships as a command-line jar and a Maven plugin.
 
+- [What is the CRAP metric?](#what-is-the-crap-metric)
 - [Why fast-crap](#why-fast-crap)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -16,13 +17,28 @@ plugin.
 - [Building fast-crap](#building-fast-crap)
 - [License](#license)
 
+## What is the CRAP metric?
+
+CRAP scores a method by two things: its cyclomatic complexity `comp` (one plus the number of
+decisions) and how much of it your tests run, the coverage `cov` (a ratio from 0 to 1). Complex
+*and* untested is the combination that is risky to change.
+
+```text
+CRAP(m) = comp(m)^2 * (1 - cov(m))^3 + comp(m)
+```
+
+A fully tested method scores its own complexity (`comp`); an untested one scores `comp^2 + comp`.
+The classic threshold is 30. Alberto Savoia and Bob Evans (Agitar Software) introduced the metric in
+2007; crap4j was the original tool. The full calculation:
+[How the score is calculated](#how-the-score-is-calculated).
+
 ## Why fast-crap
 
-CRAP (Change Risk Anti-Patterns) points at the methods that are dangerous to change: complex
-*and* badly tested. A complex method with good tests is fine; a simple method without tests is
-fine. The combination is what bites.
+CRAP points at the methods that are dangerous to change: complex *and* badly tested. A complex
+method with good tests is fine; a simple method without tests is fine. The combination is what
+bites.
 
-- **crap4j**, the original tool (2008), cannot read the class files Java 21+ compilers write, and
+- **crap4j**, the original tool (2007), cannot read the class files Java 21+ compilers write, and
   it brings its own JUnit 3/4 runner, so it cannot run JUnit 5 either.
 - **The usual workaround** -- JaCoCo writes an XML report, then another plugin applies the formula
   to it -- costs an extra report step, inherits JaCoCo's idea of complexity, and gives you one
@@ -30,6 +46,19 @@ fine. The combination is what bites.
 - **fast-crap** reads the class files itself (ASM), counts complexity itself the way the source
   reads, takes coverage straight from `jacoco.exec` (JaCoCo's own analyzer), and writes console,
   HTML, JSON and crap4j-style XML output.
+
+Side by side (`--`: this README makes no claim):
+
+| | fast-crap | crap4j | JaCoCo XML route |
+|---|---|---|---|
+| Java 21+ class files | yes (ASM) | no | -- |
+| Test runner | none: reads your tests' `jacoco.exec` | own JUnit 3/4 runner | -- |
+| Coverage source | `jacoco.exec` directly (JaCoCo's analyzer) | own runner | JaCoCo XML report |
+| Extra report step | no | -- | yes |
+| Complexity | fast-crap's own count, as the source reads | -- | JaCoCo's definition |
+| Output | console, HTML, JSON, crap4j-style XML | `crap_result` XML | one HTML page |
+| Maven plugin and CLI | both | -- | -- |
+| Status | 1.0.1 on Maven Central | the original tool | -- |
 
 ## Installation
 
@@ -400,7 +429,7 @@ coverage 0.
 
 ## How it works inside
 
-![How fast-crap scores a build: read classes, read coverage, measure, score, report](docs/images/how-it-works.png)
+![How fast-crap scores a build: read classes, read coverage, measure, score, report](docs/images/how-it-works.svg)
 
 1. **Read the classes.** Directories are walked and jars read entry by entry (`META-INF/**`,
    `module-info`, `package-info` skipped). Each class is parsed with ASM 9.10.1. Class files below
