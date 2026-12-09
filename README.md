@@ -5,9 +5,6 @@ it is and how little your tests run it -- read straight from the compiled class 
 `jacoco.exec` files your tests already leave behind. It ships as a command-line jar and a Maven
 plugin.
 
-> **Status: in development, not released yet.** This README describes the planned behaviour.
-> Sections name the slice that delivers them; until a slice lands, its part does not work yet.
-
 - [Why fast-crap](#why-fast-crap)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -44,11 +41,11 @@ fast-crap is published to Maven Central; you do not need to clone or build it.
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
 </plugin>
 ```
 
-`1.0.0` is the latest release on Maven Central; the newest version is listed on
+`1.0.1` is the latest release on Maven Central; the newest version is listed on
 [its Maven Central page](https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin).
 How to configure and run it: [Using the Maven plugin](#using-the-maven-plugin).
 
@@ -68,7 +65,7 @@ java -jar fast-crap-cli-<version>-all.jar \
 ```
 
 ```text
-fast-crap 1.0.0 -- coverage: instruction, threshold: 30.0
+fast-crap 1.0.1 -- coverage: instruction, threshold: 30.0
 Scored 412 methods: 3 above the threshold (0.7%), highest 156.0, CRAP load 24.6
 
    CRAP   CC  COVERAGE  METHOD
@@ -86,7 +83,7 @@ Or in Maven:
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <configuration>
     <threshold>30</threshold>
   </configuration>
@@ -102,17 +99,17 @@ mvn verify fast-crap:check
 Download `fast-crap-cli-<version>-all.jar` (it bundles everything it needs) and run it with
 Java 21 or newer.
 
-| Flag | Repeatable | Meaning | Slice |
-|---|---|---|---|
-| `--classes <dir or jar>` | yes | compiled classes to score (jars from slice 6) | 1 |
-| `--exec <file>` | yes, merged | a JaCoCo coverage file | 1 |
-| `--threshold <number>` | no | **required**, above 0 -- there is no default | 1 |
-| `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` | 3 |
-| `--json <file>` | no | also write the JSON report there | 4 |
-| `--xml <file>` | no | also write the crap4j-style XML report there | 5 |
-| `--include <glob>` / `--exclude <glob>` | yes | which classes to score | 7 |
-| `--coverage instruction\|line\|branch` | no | coverage measure, default `instruction` | 8 |
-| `--help` | no | usage text | 1 |
+| Flag | Repeatable | Meaning |
+|---|---|---|
+| `--classes <dir or jar>` | yes | compiled classes to score |
+| `--exec <file>` | yes, merged | a JaCoCo coverage file |
+| `--threshold <number>` | no | **required**, above 0 -- there is no default |
+| `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
+| `--json <file>` | no | also write the JSON report there |
+| `--xml <file>` | no | also write the crap4j-style XML report there |
+| `--include <glob>` / `--exclude <glob>` | yes | which classes to score |
+| `--coverage instruction\|line\|branch` | no | coverage measure, default `instruction` |
+| `--help` | no | usage text |
 
 Exit codes: `0` no method above the threshold, `1` at least one above, `2` the input was wrong
 (the message is on the error stream and nothing is scored).
@@ -133,7 +130,7 @@ Add the plugin with a threshold, run the tests with the JaCoCo agent, then check
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <configuration>
     <threshold>30</threshold>
   </configuration>
@@ -150,24 +147,24 @@ relative to the project's base directory.
 
 Goals:
 
-| Goal | What it does | Slice |
-|---|---|---|
-| `check` | writes the reports, then fails the build when a method is above the threshold | 2 |
-| `report` | writes the reports and never fails the build | 9 |
-| `report` under `<reporting>` | adds a "fast-crap" page to the Maven site (`mvn verify site`) | 10 |
+| Goal | What it does |
+|---|---|
+| `check` | writes the reports, then fails the build when a method is above the threshold |
+| `report` | writes the reports and never fails the build |
+| `report` under `<reporting>` | adds a "fast-crap" page to the Maven site (`mvn verify site`) |
 
 Parameters (user properties in brackets):
 
-| Parameter | Default | Slice |
-|---|---|---|
-| `threshold` (`fastcrap.threshold`) | none, required, above 0 | 2 |
-| `classesDirectories` | `${project.build.outputDirectory}` | 2 |
-| `execFiles` | `${project.build.directory}/jacoco.exec` | 2 |
-| `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module (case ignored) | 2 |
-| `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` | 3 |
-| `jsonReport`, `xmlReport` | not written unless set | 4, 5 |
-| `includes`, `excludes` | all classes / none | 7 |
-| `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) | 8 |
+| Parameter | Default |
+|---|---|
+| `threshold` (`fastcrap.threshold`) | none, required, above 0 |
+| `classesDirectories` | `${project.build.outputDirectory}` |
+| `execFiles` | `${project.build.directory}/jacoco.exec` |
+| `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module (case ignored) |
+| `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` |
+| `jsonReport`, `xmlReport` | not written unless set |
+| `includes`, `excludes` | all classes / none |
+| `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) |
 
 A module with `pom` packaging is skipped silently; a module whose class directories hold no
 `.class` file logs `fast-crap: no classes in target/classes; module skipped`. A default class
@@ -219,7 +216,7 @@ that runs Doxia 2 (the line `maven-reporting-impl` 4 belongs to):
     <plugin>
       <groupId>tech.konnek.fast-crap</groupId>
       <artifactId>fast-crap-maven-plugin</artifactId>
-      <version>1.0.0</version>
+      <version>1.0.1</version>
       <configuration>
         <threshold>30</threshold>
       </configuration>
@@ -255,7 +252,7 @@ shows the same summary as `report`; the build is not failed by a method above th
   ```json
   {
     "tool": "fast-crap",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "coverage_kind": "instruction",
     "threshold": 30.0,
     "summary": { "methods": 412, "methods_above_threshold": 3, "percent_above_threshold": 0.7,
@@ -289,10 +286,30 @@ For one method with cyclomatic complexity `comp` and coverage `cov` (a ratio fro
 CRAP(m) = comp(m)^2 * (1 - cov(m))^3 + comp(m)
 ```
 
-- Fully covered (`cov = 1`): the first term vanishes, `CRAP = comp`. A tested method never scores
-  below its own complexity.
-- Not covered at all (`cov = 0`): `CRAP = comp^2 + comp`. Complexity hurts quadratically.
-- Coverage enters cubed, so the first tests on a method lower its score fastest.
+| Coverage | The formula becomes | What it means |
+|---|---|---|
+| fully covered (`cov = 1`) | `CRAP = comp` | a tested method never scores below its own complexity |
+| not covered at all (`cov = 0`) | `CRAP = comp^2 + comp` | complexity hurts quadratically |
+| in between | `comp^2 * (1 - cov)^3 + comp` | coverage enters cubed, so the first tests on a method lower its score fastest |
+
+How complexity and coverage move the score -- read a row to see what tests do, a column to see what
+complexity does (**bold**: above crap4j's classic threshold 30):
+
+| comp ↓ · cov → | 0% | 25% | 50% | 75% | 90% | 100% | Coverage needed for ≤ 30 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 2.0 | 1.4 | 1.1 | 1.0 | 1.0 | 1.0 | none |
+| 2 | 6.0 | 3.7 | 2.5 | 2.1 | 2.0 | 2.0 | none |
+| 3 | 12.0 | 6.8 | 4.1 | 3.1 | 3.0 | 3.0 | none |
+| 5 | 30.0 | 15.5 | 8.1 | 5.4 | 5.0 | 5.0 | none |
+| 6 | **42.0** | 21.2 | 10.5 | 6.6 | 6.0 | 6.0 | 13% |
+| 8 | **72.0** | **35.0** | 16.0 | 9.0 | 8.1 | 8.0 | 30% |
+| 10 | **110.0** | **52.2** | 22.5 | 11.6 | 10.1 | 10.0 | 42% |
+| 12 | **156.0** | **72.8** | 30.0 | 14.2 | 12.1 | 12.0 | 50% |
+| 15 | **240.0** | **109.9** | **43.1** | 18.5 | 15.2 | 15.0 | 60% |
+| 20 | **420.0** | **188.8** | **70.0** | 26.2 | 20.4 | 20.0 | 71% |
+| 25 | **650.0** | **288.7** | **103.1** | **34.8** | 25.6 | 25.0 | 80% |
+| 30 | **930.0** | **409.7** | **142.5** | **44.1** | **30.9** | 30.0 | 100% |
+| 31 | **992.0** | **436.4** | **151.1** | **46.0** | **32.0** | **31.0** | never |
 
 Worked examples:
 
