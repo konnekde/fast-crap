@@ -5,9 +5,8 @@ it is and how little your tests run it -- read straight from the compiled class 
 `jacoco.exec` files your tests already leave behind. It ships as a command-line jar and a Maven
 plugin.
 
-> **Status: in development, not released yet.** This README describes the behaviour the plan in
-> [`wiki/plans/fast-crap.md`](wiki/plans/fast-crap.md) specifies. Sections name the slice that
-> delivers them; until a slice lands, its part does not work yet.
+> **Status: in development, not released yet.** This README describes the planned behaviour.
+> Sections name the slice that delivers them; until a slice lands, its part does not work yet.
 
 - [Why fast-crap](#why-fast-crap)
 - [Quick start](#quick-start)

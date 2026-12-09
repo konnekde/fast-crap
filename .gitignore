@@ -7,3 +7,5 @@ target/
 CLAUDE.local.md
 __pycache__/
 .claude/metrics/
+wiki/plans/
+wiki/open-topics/
