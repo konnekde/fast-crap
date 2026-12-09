@@ -10,7 +10,9 @@ classes out, so they neither fail the build nor fill the report.
 
 - CLI: `--include <glob>` and `--exclude <glob>`, each repeatable. Plugin: `includes` and
   `excludes`, lists of the same globs.
-- `ClassFilter` gets its meaning, implemented in `scoring.internal.ClassPatterns`:
+- New public record `ClassFilter(List<String> includes, List<String> excludes)` and the
+  `ScoringRequest` component `filter` (Phase 3); `ClassFiles.read(locations, filter)` takes it.
+  Matching lives in `scoring.internal.ClassPatterns`:
 
 ```java
 final class ClassPatterns {
@@ -22,11 +24,9 @@ final class ClassPatterns {
   characters including `.`, `?` one character except `.`. A nested class is matched by its binary
   name (`com.example.Order$Line`), so `com.example.Order*` covers `Order` and its nested classes.
 - A class is scored when the include list is empty or one include matches, and no exclude matches.
-- Filtered-out classes are not read at all: no version check, no stale check, no coverage lookup.
+- Filtered-out classes are not parsed at all (their name comes from the file path or jar entry):
+  no version check, no stale check, no coverage lookup.
 - When the filter leaves nothing, the existing "no methods to score in <paths>" error applies.
-- A glob that is empty or contains `/` is an input error:
-  `fast-crap: --exclude 'com/example' is not a class pattern; write packages with dots, e.g. com.example.**`.
-- The console header names the filter when one is set: `filter: include com.example.**, exclude **.generated.**`.
 
 ## The tests that prove it
 
@@ -36,8 +36,7 @@ final class ClassPatterns {
   `([], [com.example.Order*], com.example.Order$Line) -> false`; `([a.?], [], a.BC) -> false`.
 - `FilteredScoringTest` -- an excluded class compiled with `--release 17` does not trigger the
   version error; an excluded recompiled class does not trigger the stale error.
-- `InvalidInputTest` gains the bad-pattern row and "everything excluded".
-- `ConsoleSummaryTest` gains the header line with a filter.
+- `InvalidInputTest` gains "everything excluded".
 - Invoker project `excludes` -- the one failing class excluded -> `BUILD SUCCESS`.
 
 ## How a human sees it working
@@ -53,5 +52,5 @@ team's build now gates only the code it chose.
 
 ## Depends on
 
-Slice 1 for scoring and the `ClassFilter` record it already passes through; the plugin half reuses
+Slice 1 for scoring; the plugin half reuses
 slice 2's `CheckMojo`.

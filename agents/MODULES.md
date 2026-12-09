@@ -60,7 +60,7 @@ tech.konnek.fastcrap
     │       ├── json                               adapter
     │       │   └── JsonReportFile.java
     │       └── xml                                adapter
-    │           └── XmlReportFile.java
+    │           └── Crap4jXmlReportFile.java
     ├── cli                                module (artifact fast-crap-cli)
     │   ├── FastCrapCommand.java                   public: main(String[]); names scoring and reports
     │   └── internal
@@ -331,8 +331,9 @@ public final class ReportsFactory {
     private ReportsFactory() {
     }
 
-    public static Reports reports() {
-        return new FileReports(new HtmlReportFile(), new JsonReportFile(), new XmlReportFile());
+    public static Reports reports(String version, Clock clock) {
+        return new FileReports(List.of(new HtmlReportFile(), new JsonReportFile(),
+                new Crap4jXmlReportFile(clock)), new ConsoleSummary(version));
     }
 }
 ```

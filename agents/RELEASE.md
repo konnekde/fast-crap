@@ -10,8 +10,10 @@
 
 - Every push and pull request runs `.github/workflows/ci.yml`:
 
-1. **build** -- `mvn -B verify` on JDK 21 (tests, static analysis, coverage)
-2. nothing else: no deployment happens on a branch push
+1. **build** -- `mvn -B verify` on JDK 21 (tests, static analysis, coverage), then
+   `python3 scripts/check-wiki-docs.py` and a `java -jar ...-all.jar --help` smoke test
+2. **self-score** -- fast-crap scores its own modules at threshold 6
+- No deployment happens on a branch push.
 
 ### 2. Commit messages decide the version
 

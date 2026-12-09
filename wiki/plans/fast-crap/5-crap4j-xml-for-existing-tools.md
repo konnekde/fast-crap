@@ -7,6 +7,12 @@ CI server) points that tool at fast-crap's XML file and keeps its charts, now fo
 
 ## The change
 
+- This slice introduces the port if it is the second file format to land (after slice 3's HTML,
+  before the other of slices 4 and 5): `interface ReportFile { void write(ScoringResult result,
+  Path file) throws IOException; }` in `reports.internal`; `HtmlReportFile` moves to
+  `reports.internal.html` and implements it; `ReportsFactory` builds the adapters and passes them
+  into `FileReports`, since `internal` never names an adapter. Landing after the port exists, the
+  slice only adds its adapter package.
 - Adapter package `tech.konnek.fastcrap.modules.reports.internal.xml`:
 
 ```java
@@ -35,7 +41,7 @@ final class Crap4jXmlReportFile implements ReportFile {
     <methodCount>412</methodCount>
     <crapMethodCount>3</crapMethodCount>
     <crapMethodPercent>0.73</crapMethodPercent>
-    <crapLoad>21</crapLoad>
+    <crapLoad>24.6</crapLoad>
     <crapThreshold>30.0</crapThreshold>
   </stats>
   <methods>
@@ -48,14 +54,15 @@ final class Crap4jXmlReportFile implements ReportFile {
       <crap>156.0</crap>
       <complexity>12</complexity>
       <coverage>0.0</coverage>
-      <crapLoad>12</crapLoad>
+      <crapLoad>12.4</crapLoad>
     </method>
   </methods>
 </crap_result>
 ```
 
-- `coverage` here is a percentage 0..100, as crap4j writes it. `project` is the CLI's working
-  directory name or the Maven `artifactId`. If the sample shows elements fast-crap cannot fill
+- `coverage` here is a percentage 0..100, as crap4j writes it. `project` is
+  `ReportFiles.projectName` (the CLI's working directory name, the Maven `artifactId`);
+  `timestamp` comes from the `Clock` given to `ReportsFactory`, so golden tests fix it. If the sample shows elements fast-crap cannot fill
   (crap4j's histogram, global averages across projects), they are left out, and the slice records
   which ones in the README.
 

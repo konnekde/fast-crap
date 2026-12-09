@@ -1,4 +1,4 @@
-# Slice 10 -- Add fast-crap to a project from Maven Central
+# Slice 11 -- Add fast-crap to a project from Maven Central
 
 Part of [fast-crap](../fast-crap.md).
 
@@ -11,7 +11,7 @@ builds it locally.
 - Root `pom.xml`: `<name>`, `<description>`, `<url>`, `<licenses>`, `<developers>`, `<scm>` as
   Maven Central requires them, and a profile `release`: `maven-source-plugin` (sources jar),
   `maven-javadoc-plugin` (Javadoc jar), `maven-gpg-plugin` (signing, passphrase from the
-  environment), `org.sonatype.central:central-publishing-maven-plugin` (upload to the Central
+  environment), `org.sonatype.central:central-publishing-maven-plugin` 0.12.0 (upload to the Central
   Portal, `autoPublish` true, `waitUntil` published). The default build needs no credentials.
 - Published: `fast-crap-parent` (pom), `fast-crap-cli` (plain jar plus the `-all` classifier),
   `fast-crap-maven-plugin`.
@@ -32,11 +32,11 @@ builds it locally.
 
 ## The tests that prove it
 
-- CI gains a job `release-dry-run` on pull requests that touch `pom.xml` or `release.yml`:
-  `mvn -B -Prelease -Dgpg.skip -DskipPublishing verify` (the Central plugin's skip property)
-  proves the sources and Javadoc jars build and the pom carries every element Central checks.
-- A test in `fast-crap-cli` (`PomMetadataTest`) reads the root `pom.xml` and asserts name,
-  description, url, license, developer and scm are present and non-empty.
+- The release workflow's first run, on tag `v1.0.0`, is the test: Central's validation of the
+  pom, signatures, sources and Javadoc happens only during the real upload, so no earlier job can
+  check it. A failed validation fails the workflow with Central's reason; the fix is a new patch
+  release.
+- The normal `ci.yml` run keeps proving the artifacts build (`mvn -B verify`).
 
 ## How a human sees it working
 

@@ -8,14 +8,17 @@ measure, so a method that "has coverage" by their standard also scores as covere
 ## The change
 
 - `CoverageKind` gains `LINE` and `BRANCH`. CLI: `--coverage instruction|line|branch` (default
-  `instruction`, case ignored, anything else -> usage error). Plugin: `coverage`, user property
-  `fastcrap.coverage`, default `instruction`.
-- `Coverage.ratio(IMethodCoverage method, CoverageKind kind)`:
+  `instruction`, case ignored, anything else -> usage error). Plugin: `coverage` (a String),
+  user property `fastcrap.coverage`, default `instruction`, parsed ignoring case by `PluginRun`;
+  an unknown value is the build error `fast-crap: coverage must be instruction, line or branch, got 'lines'`.
+- `Coverage.ratio(String className, IMethodCoverage method, CoverageKind kind, boolean classLoaded)`.
+  A method JaCoCo does not measure keeps slice 1's rule for every kind (1.0 if its class was
+  loaded, else 0.0). For measured methods:
 
 | Kind | Ratio | When the method has none |
 |---|---|---|
-| `INSTRUCTION` | covered instructions / instructions | cannot happen (only methods with instructions are scored) |
-| `LINE` | covered lines / lines; a partly covered line counts as covered (JaCoCo's line counter) | the class has no line numbers -> input error |
+| `INSTRUCTION` | covered instructions / instructions | cannot happen for a measured method |
+| `LINE` | covered lines / lines; a partly covered line counts as covered (JaCoCo's line counter) | the class has instructions but no line numbers -> input error naming `className` |
 | `BRANCH` | covered branches / branches | no branches: 1.0 if the method ran at all (any instruction covered), else 0.0 |
 
 - New input error (exit 2 / build error), raised for the first class without line numbers:

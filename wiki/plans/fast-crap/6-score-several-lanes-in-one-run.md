@@ -8,25 +8,24 @@ as covered when any lane ran it.
 
 ## The change
 
-- CLI: `--classes` and `--exec` may each be given several times. `--classes` takes a directory or
-  a `.jar`.
-- Plugin: `classesDirectories` and `execFiles` take several entries.
-- `ScoringRequest`'s compact constructor stops limiting each list to one entry.
+- Several `--classes` and `--exec` values, and several `classesDirectories` and `execFiles`
+  entries, already reach `ScoringRequest` since slices 1 and 2. This slice makes such runs
+  trustworthy and adds jars: `--classes` and `classesDirectories` take a `.jar` too.
 - `ClassFiles.read` reads jars entry by entry (`java.util.jar.JarFile`), skipping `META-INF/**`,
   `module-info.class` and `package-info.class`; the `location` of a `ClassFile` from a jar is
   `<jar>!/<entry>`.
 - `ExecCoverage.load` loads every file into one JaCoCo `ExecFileLoader`, which merges probe hits
-  class by class.
+  per class id. JaCoCo keeps two ids of one class name side by side without complaint, so after
+  loading `ExecCoverage` groups `getExecutionDataStore().getContents()` by class name; a name with
+  more than one id is the "coverage files disagree" error.
+- `ClassFiles.read` keeps a map from class name to location; a name seen twice is the "in both"
+  error.
 - New input errors (exit 2 / build error):
 
 | Situation | Message |
 |---|---|
-| two coverage files hold the same class with different probe counts | `fast-crap: the coverage files disagree about com.example.Order; they were recorded against different builds` |
+| the coverage files hold one class name under two class ids | `fast-crap: the coverage files disagree about com.example.Order; they were recorded against different builds` |
 | the same class in two class locations | `fast-crap: com.example.Order is in both target/classes and lib/order.jar; give each class once` |
-
-- Plugin: a listed exec file that is missing while at least one other listed file exists is a
-  build error (`no coverage file at ...`), as in the CLI; `missingCoverage` applies only when every
-  listed exec file is missing.
 
 ## The tests that prove it
 
@@ -34,12 +33,11 @@ as covered when any lane ran it.
   with both exec files and a ratio below 1.0 with either alone.
 - `ClassLocationsTest` -- classes from a directory and from a jar built in the test are scored
   together; `META-INF/versions/...` and `module-info.class` in the jar are not read.
-- `InvalidInputTest` gains the two rows above.
-- `CommandRunTest` gains: `--exec a.exec --exec b.exec` and `--classes dir --classes x.jar` parse
-  into one request.
+- `InvalidInputTest` gains the two rows above; the "disagree" row uses two exec files recorded
+  from two compilations of the same class.
+- `CommandRunTest` gains: `--classes dir --classes x.jar` parse into one request.
 - Invoker project `multi-module` -- two modules, the plugin run once in the second with both
   modules' classes and exec files listed; `verify.groovy` finds methods of both modules in the log.
-- Invoker project `one-exec-missing` -- two exec files listed, one absent -> build error.
 
 ## How a human sees it working
 

@@ -289,7 +289,7 @@ Detectors: `FC-PR-PHASE1-NO-INTERNALS`.
      CommandRun.run(args, out, err)
        CrapScoring.score(request)
    +     ExecCoverage.load(execFiles).analyze(classes) -> List<IClassCoverage>
-   +   Reports.consoleLines(result) -> List<String>
+   +   Reports.consoleLines(result, files, mode) -> List<String>
    -   result.print(out)
    ```
 

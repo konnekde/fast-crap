@@ -1,4 +1,4 @@
-# Slice 11 -- Keep fast-crap's own code under the threshold
+# Slice 12 -- Keep fast-crap's own code under the threshold
 
 Part of [fast-crap](../fast-crap.md).
 

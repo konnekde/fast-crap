@@ -21,7 +21,7 @@ Phases filled in this plan: 1 Product requirements, 2 System architecture, 3 Pro
 
 - Java 21+ developers who measure coverage with JaCoCo and want the complex, badly tested methods.
 - CI pipelines that stop a change adding such a method.
-- The maintainers of fast-crap itself, who hold their own code to the same bar (slice 11).
+- The maintainers of fast-crap itself, who hold their own code to the same bar (slice 12).
 
 ### What the user does, step by step
 
@@ -36,31 +36,36 @@ From the command line (slices 1, 3-8):
 5. Reads the exit code: `0` no method above the threshold, `1` at least one above, `2` the input
    was wrong (message on the error stream, nothing scored).
 
-From Maven (slices 2, 9):
+From Maven (slices 2, 9, 10):
 
 1. Adds the plugin to the `pom.xml` with a threshold:
    `<plugin><groupId>tech.konnek.fast-crap</groupId><artifactId>fast-crap-maven-plugin</artifactId>`
    `<configuration><threshold>30</threshold></configuration></plugin>`.
 2. Runs `mvn verify fast-crap:check` (or binds `check` to `verify` in an execution).
-3. Sees the same console summary in the build log, then `BUILD FAILURE` when a method is above the
-   threshold, `BUILD SUCCESS` otherwise. The HTML report is in `target/reports/fast-crap/`.
-4. Uses `fast-crap:report` instead when the scores should be written but never fail the build, and
-   lists that goal under `<reporting>` to get a "fast-crap" page on the Maven site (slice 9).
+3. Sees the same console summary in the build log, then `BUILD FAILURE` with the message
+   `FAILED: 3 methods above the threshold 30.0` when a method is above it, `BUILD SUCCESS`
+   otherwise. The HTML report is in `target/reports/fast-crap/`.
+4. Uses `fast-crap:report` when the scores should be written but never fail the build (slice 9),
+   and lists that goal under `<reporting>` for a "fast-crap" page on the Maven site (slice 10).
 
 What counts:
 
 - **Threshold.** Required; there is no default. A method fails when its score is strictly above it
   (a score equal to the threshold passes).
 - **Complexity.** The cyclomatic complexity of the method as it reads in source: 1, plus one per
-  `if`, loop condition, `&&`, `||`, `?:`, `case` label (not `default`), pattern-match test and
-  `when` guard; `catch` adds nothing. Branches the compiler adds without the developer writing them (string switches,
-  try-with-resources, `assert` checks) are not counted.
+  `if`, loop condition, `&&`, `||`, `?:`, pattern-match test, `when` guard, and per switch
+  target (labels sharing one body, `case 1, 2 ->`, count once; `default` adds nothing); `catch`
+  adds nothing. Branches only the compiler wrote (string switches, try-with-resources, `assert`,
+  record patterns) are not counted. Full rules: slice 1.
 - **Coverage.** By default the share of the method's bytecode instructions the tests ran (0 to 1).
   Slice 8 adds line and branch coverage.
-- **Which methods.** Every method with code, including each lambda as its own row
-  (`com.example.Order#lambda$price$0(Item)`). Not scored: abstract and native methods, bridge and
-  other compiler-made methods, and classes or methods marked with an annotation named
-  `...Generated` that is kept in the class file.
+- **Which methods.** Every method with code, constructors and static initialisers included, and
+  each lambda as its own row (`com.example.Order#lambda$price$0(Item)`). Not scored: abstract and
+  native methods, bridge and other synthetic methods (lambdas excepted), synthetic classes, and
+  classes or methods annotated with an annotation kept in the class file whose name contains
+  `Generated`. Compiler-made methods JaCoCo does not measure (enum `values`/`valueOf`, record
+  `equals`/`hashCode`/`toString`, empty private constructors) are scored with coverage 1 when the
+  tests loaded their class, else 0.
 - **CRAP load** (crap4j's figure, the estimated work to bring the code under the threshold): per
   method above the threshold `complexity * (1 - coverage) + complexity / threshold`, summed.
 - **% above threshold:** methods above the threshold / methods scored * 100.
@@ -74,26 +79,29 @@ text):
 | threshold not a number > 0 | `fast-crap: --threshold must be a number above 0, got 'abc'` |
 | `--classes` or `--exec` missing, or an unknown flag | the usage text (as for `--help`, which exits 0) |
 | a class path does not exist | `fast-crap: no class files at build/clases` |
-| the coverage file does not exist (CLI) | `fast-crap: no coverage file at target/jacoco.exec` |
-| the coverage file is not one this release reads | `fast-crap: target/jacoco.exec is not a JaCoCo coverage file this release reads (<reason>)` |
-| a class was recompiled after the tests ran | `fast-crap: target/jacoco.exec was recorded against a different build of com.example.Order (and 4 more classes); run the tests again, then fast-crap` |
+| a coverage file does not exist | `fast-crap: no coverage file at target/jacoco.exec` |
+| a coverage file this release cannot read | `fast-crap: target/jacoco.exec is not a JaCoCo coverage file this release reads (<reason>)` |
+| a class recompiled after the tests ran | `fast-crap: target/jacoco.exec was recorded against a different build of com.example.Order (and 4 more classes); run the tests again, then fast-crap` |
 | a class compiled for Java below 21 | `fast-crap: com/example/Old.class is compiled for Java 17 (class version 61); fast-crap scores Java 21 and newer` |
-| a class newer than this release reads | `fast-crap: com/example/New.class has class version 71, newer than this fast-crap release reads; update fast-crap` |
+| a class newer than this release reads | `fast-crap: com/example/New.class has class version 72, newer than this fast-crap release reads; update fast-crap` |
 | nothing to score (empty, or everything excluded) | `fast-crap: no methods to score in target/classes` |
-| line coverage on classes without line numbers (slice 8) | `fast-crap: com/example/Order.class was compiled without line numbers; use --coverage instruction or compile with -g` |
+| two coverage files from different builds (slice 6) | `fast-crap: the coverage files disagree about com.example.Order; they were recorded against different builds` |
+| a class in two class locations (slice 6) | `fast-crap: com.example.Order is in both target/classes and lib/order.jar; give each class once` |
+| line coverage, no line numbers (slice 8) | `fast-crap: com/example/Order.class was compiled without line numbers; use --coverage instruction or compile with -g` |
 
-Maven only: a module with classes but no `jacoco.exec` scores every method as uncovered (coverage
-0) by default; with `<missingCoverage>skip</missingCoverage>` it logs
-`[WARNING] fast-crap: no coverage file at target/jacoco.exec; module skipped` and continues.
-A module with `pom` packaging is skipped silently; one without compiled classes logs
-`[INFO] fast-crap: no classes in target/classes; module skipped`.
+Maven only: a module with classes but no `jacoco.exec` scores every method as uncovered by
+default; with `<missingCoverage>skip</missingCoverage>` it logs
+`[WARNING] fast-crap: no coverage file at target/jacoco.exec; module skipped`. A `pom` module is
+skipped silently; one whose class directories hold no `.class` file logs
+`[INFO] fast-crap: no classes in target/classes; module skipped`. Enum-like parameters
+(`missingCoverage`, `coverage`) ignore case.
 
 ### What is different afterwards
 
 - A Java 21+ project gets CRAP scores from its class files and `jacoco.exec` files: no XML
   report step, no crap4j, no formula plugin.
-- One run writes the console summary, an HTML page, a JSON file for dashboards and a crap4j-style
-  XML file for tools that already read crap4j results.
+- One run can write the console summary, an HTML page, a JSON file for dashboards and a
+  crap4j-style XML file for tools that already read crap4j results.
 - Lambdas are scored on their own; a complex lambda cannot hide in a simple method.
 
 ### Out of scope
@@ -111,26 +119,24 @@ Console, exit code 1:
 
 ```text
 fast-crap 1.0.0 -- coverage: instruction, threshold: 30.0
-Scored 412 methods: 3 above the threshold (0.7%), highest 156.0, CRAP load 21.4
+Scored 412 methods: 3 above the threshold (0.7%), highest 156.0, CRAP load 24.6
 
    CRAP   CC  COVERAGE  METHOD
   156.0   12      0.0%  com.example.Order#price(Cart, int)
-   42.3    8     21.4%  com.example.Order#lambda$price$0(Item)
-   31.0    5     10.0%  com.example.Invoice#total()
+   39.1    8     21.4%  com.example.Order#lambda$price$0(Item)
+   32.2    6     10.0%  com.example.Invoice#total()
 
 HTML report: target/reports/fast-crap/index.html
 FAILED: 3 methods above the threshold 30.0
 ```
 
-Exit code 0 ends with `OK: no method above the threshold 30.0` and lists no methods.
-
-The HTML page is mocked up in [slice 3](fast-crap/3-browse-scores-in-html.md).
+Worked: `lambda$price$0` = 8^2 * 0.786^3 + 8 = 39.1; its load 8 * 0.786 + 8/30 = 6.55; loads
+12.4 + 6.55 + 5.6 = 24.6. Exit code 0 ends with `OK: no method above the threshold 30.0`. The HTML
+page is mocked up in [slice 3](fast-crap/3-browse-scores-in-html.md).
 
 ## 2. System architecture
 
 ### Flow
-
-Command line:
 
 ```mermaid
 sequenceDiagram
@@ -139,17 +145,13 @@ sequenceDiagram
     participant FS as File system
     Dev->>CLI: java -jar ... --classes --exec --threshold
     CLI->>FS: read every .class under --classes (dirs, jars)
-    CLI->>CLI: check class version (65 .. newest ASM reads), else exit 2
-    CLI->>CLI: count complexity per method (own ASM code)
+    CLI->>CLI: parse with ASM; version below 65 or unreadable? exit 2
     CLI->>FS: read --exec files (JaCoCo format), merge
-    CLI->>CLI: JaCoCo analysis: covered instructions/lines/branches per method
-    CLI->>CLI: stale class ids? exit 2
-    CLI->>CLI: join by class+method+descriptor, score, summarise
+    CLI->>CLI: JaCoCo analysis per method; stale class ids? exit 2
+    CLI->>CLI: own complexity count, join by method, score, summarise
     CLI->>FS: write HTML / JSON / XML reports
     CLI-->>Dev: console summary, exit 0 / 1 / 2
 ```
-
-Maven:
 
 ```mermaid
 sequenceDiagram
@@ -160,15 +162,15 @@ sequenceDiagram
     Dev->>MVN: mvn verify fast-crap:check
     MVN->>MVN: tests with JaCoCo agent -> target/jacoco.exec
     MVN->>P: check (threshold, classes, exec files, ...)
-    P->>P: pom packaging? skip. exec missing? uncovered or skip
+    P->>P: pom or no .class files? skip. exec missing? uncovered or skip
     P->>Core: CrapScoring.score(request)
-    Core-->>P: result (scores, summary) or input error
-    P->>Core: write reports, console summary to the Maven log
+    Core-->>P: result or input error
+    P->>Core: Reports.write, console lines to the Maven log
     P-->>MVN: ok / MojoFailureException (above threshold) / MojoExecutionException (input)
 ```
 
-`fast-crap:report` follows the Maven diagram without the failure step; inside `mvn site` Maven
-calls it as a site report and it writes its page into the site (slice 9).
+`fast-crap:report` runs the Maven flow without the failure step (slice 9); `mvn site` calls it as
+a site report (slice 10).
 
 ### Contracts
 
@@ -176,49 +178,45 @@ The command line (complete after slice 8):
 
 | Flag | Repeatable | Meaning | Slice |
 |---|---|---|---|
-| `--classes <dir or jar>` | yes (slice 6) | compiled classes to score | 1 |
-| `--exec <file>` | yes, merged (slice 6) | JaCoCo coverage file | 1 |
+| `--classes <dir or jar>` | yes (jars: slice 6) | compiled classes to score | 1 |
+| `--exec <file>` | yes, merged | JaCoCo coverage file | 1 |
 | `--threshold <number>` | no | required, > 0 | 1 |
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` | 3 |
 | `--json <file>` | no | write the JSON report there | 4 |
 | `--xml <file>` | no | write the crap4j XML report there | 5 |
-| `--include <glob>` / `--exclude <glob>` | yes | class name patterns, see slice 7 | 7 |
+| `--include <glob>` / `--exclude <glob>` | yes | class name patterns | 7 |
 | `--coverage instruction\|line\|branch` | no | default `instruction` | 8 |
 | `--help` | no | usage text, exit 0 | 1 |
 
 Exit codes: `0` nothing above the threshold, `1` at least one method above, `2` input error.
-
-Maven parameters (goals `check` and `report`) are written out in
-[slice 2](fast-crap/2-fail-the-maven-build.md); each later slice adds its own.
-
-The JSON shape is written out in [slice 4](fast-crap/4-scores-as-json.md), the XML shape in
+Maven parameters: [slice 2](fast-crap/2-fail-the-maven-build.md), each later slice adds its own.
+JSON shape: [slice 4](fast-crap/4-scores-as-json.md); XML shape:
 [slice 5](fast-crap/5-crap4j-xml-for-existing-tools.md).
 
 ### Data
 
-- No database. Read: `.class` files (directories walked recursively; jars read entry by entry,
-  `META-INF/**`, `module-info.class` and `package-info.class` skipped) and JaCoCo `.exec` files.
-- Written: only the report files named above; parent directories are created; an existing file is
-  replaced.
+- No database. Read: `.class` files (directories walked recursively; jars entry by entry,
+  `META-INF/**`, `module-info.class`, `package-info.class` skipped) and JaCoCo `.exec` files.
+- Written: only the named report files; parent directories created, existing files replaced.
 
 ### External systems
 
-- **JaCoCo coverage files.** Read with `org.jacoco.core` 0.8.15. A file from a JaCoCo release with
-  an incompatible format, or not a coverage file at all, ends in exit 2 with JaCoCo's reason.
-  Coverage files are matched to classes by JaCoCo's class id (a checksum of the class bytes): a
-  class absent from every coverage file was never loaded and has coverage 0; a class present under
-  another id is stale and ends the run with exit 2.
-- **ASM.** `org.ow2.asm` 9.10.1, the version JaCoCo 0.8.15 is built against, so both read the same
-  class versions. Updating either means updating both.
-- **Maven.** Plugin API 3.9.x, Java 21 runtime. Reporting via `maven-reporting-impl` 4.0.0.
-- **Maven Central** (slice 10): a failed upload fails the release workflow; the tag stays and the
-  workflow is re-run by hand.
+- **JaCoCo coverage files**, read with `org.jacoco.core` 0.8.15. An incompatible or foreign file
+  ends in exit 2 with JaCoCo's reason. Classes match coverage by JaCoCo's class id (a checksum of
+  the class bytes): a class in no coverage file was never loaded (coverage 0); a class known only
+  under another id is stale (exit 2).
+- **ASM** `org.ow2.asm` 9.10.1, the version JaCoCo 0.8.15 is built against; it reads class
+  versions up to 71. Updating either means updating both.
+- **Maven.** Plugin API 3.9.x, Java 21. Reporting via `maven-reporting-impl` 4.0.0 (Doxia 2).
+- **Maven Central** (slice 11): a failed upload fails the release workflow; it is re-run by hand.
 
 ## 3. Program design
 
-Layout and visibility follow `agents/MODULES.md`: base package `tech.konnek.fastcrap`, every module
+Layout and visibility follow `agents/MODULES.md`: base package `tech.konnek.fastcrap`, modules
 under `tech.konnek.fastcrap.modules`, a framework-free public package, everything else in
-`internal`. With no container, each module publishes a factory.
+`internal`. With no container, each module publishes a factory, called only at the entry points
+(`FastCrapCommand.main`, the mojos), which pass the instances in. Internal classes are listed in
+the slice that creates them.
 
 ### Signatures
 
@@ -229,8 +227,9 @@ public interface CrapScoring {                          // the only public type 
     ScoringResult score(ScoringRequest request) throws InvalidInput;
 }
 public record ScoringRequest(List<Path> classLocations, List<Path> execFiles, double threshold,
-                             CoverageKind coverage, ClassFilter filter) {}  // ctor: threshold > 0, lists non-empty
-public record ClassFilter(List<String> includes, List<String> excludes) {} // slice 7; empty = all
+                             CoverageKind coverage, ClassFilter filter) {}
+        // ctor: classLocations non-empty, threshold > 0; empty execFiles = nothing covered
+public record ClassFilter(List<String> includes, List<String> excludes) {} // slice 7
 public enum CoverageKind { INSTRUCTION, LINE, BRANCH }                      // LINE, BRANCH: slice 8
 public record MethodId(String className, String methodName, String descriptor, String displayName) {}
 public record MethodScore(MethodId id, int complexity, double coverage, double crap,
@@ -244,80 +243,54 @@ public final class ScoringFactory { public static CrapScoring scoring(); }
 // module reports -- artifact fast-crap-cli; names scoring, never the other way
 package tech.konnek.fastcrap.modules.reports;
 public interface Reports {
-    List<String> consoleLines(ScoringResult result);                     // no I/O
+    List<String> consoleLines(ScoringResult result, ReportFiles files, RunMode mode); // no I/O
     void write(ScoringResult result, ReportFiles files) throws IOException;
 }
-public record ReportFiles(Optional<Path> html, Optional<Path> json, Optional<Path> xml) {}
-public final class ReportsFactory { public static Reports reports(); }
+public record ReportFiles(String projectName, Optional<Path> html, Optional<Path> json,
+                          Optional<Path> xml) {}
+public enum RunMode { GATE, REPORT_ONLY }      // REPORT_ONLY: slice 9
+public final class ReportsFactory { public static Reports reports(String version, Clock clock); }
 
-// module cli -- artifact fast-crap-cli; names scoring and reports
+// module cli -- names scoring and reports
 package tech.konnek.fastcrap.modules.cli;
 public final class FastCrapCommand { public static void main(String[] args); }
 
 // module maven -- artifact fast-crap-maven-plugin; mojos in internal (they carry @Mojo)
 package tech.konnek.fastcrap.modules.maven.internal;
 public class CheckMojo extends AbstractMojo { }                          // slice 2
-public class ReportMojo extends AbstractMavenReport { }                  // slice 9
+public class ReportMojo extends AbstractMavenReport { }                  // slices 9, 10
 ```
 
-`scoring.internal` (no adapter packages: ASM and JaCoCo each have one implementation, so per
-MODULES.md they sit in `internal`, with no port):
-
-```java
-final class BytecodeCrapScoring implements CrapScoring { BytecodeCrapScoring(); }
-record ClassFile(String location, String name, byte[] bytes) {}
-final class ClassFiles   { static List<ClassFile> read(List<Path> locations, ClassFilter filter) throws InvalidInput; }
-final class ClassVersion { static void requireSupported(ClassFile file) throws InvalidInput; }
-final class Complexity   { static Map<String, Integer> of(ClassFile file); }   // key: name + descriptor
-final class JavacPatterns { static Set<AbstractInsnNode> generatedDecisions(MethodNode method); }
-final class ExecCoverage {
-    static ExecCoverage load(List<Path> execFiles) throws InvalidInput;
-    List<IClassCoverage> analyze(List<ClassFile> classes) throws InvalidInput;  // stale -> InvalidInput
-}
-final class Coverage { static double ratio(IMethodCoverage method, CoverageKind kind) throws InvalidInput; }
-final class Crap     { static double score(int complexity, double coverage);
-                       static double load(int complexity, double coverage, double threshold); }
-final class Names    { static String displayName(String className, String methodName, String descriptor); }
-```
-
-`reports.internal`: `FileReports implements Reports` and `ConsoleSummary`; the port
-`ReportFile { void write(ScoringResult result, Path file) throws IOException; }` has three
-production implementations, one adapter package each: `internal.html` (slice 3), `internal.json`
-(slice 4), `internal.xml` (slice 5). `ReportsFactory` builds `FileReports` with all three, since
-`internal` never names an adapter. `cli.internal`: `Arguments`, `UsageException`, `CommandRun`.
+`version` is the jar manifest's `Implementation-Version` (`maven-jar-plugin`
+`addDefaultImplementationEntries`), `dev` when absent; the entry point reads it.
 
 ### Call stack
 
 ```diff
-+ FastCrapCommand.main(args) -> System.exit(CommandRun.run(args, System.out, System.err))
-+   Arguments.parse(args) -> Arguments(request, files)   // UsageException -> usage, exit 2
-+   CrapScoring.score(request) -> ScoringResult          // InvalidInput -> message, exit 2
-+     ClassFiles.read(locations, filter)
-+       ClassVersion.requireSupported(file)
-+     ExecCoverage.load(execFiles).analyze(classes)
-+     Complexity.of(file)
-+       JavacPatterns.generatedDecisions(method)
-+     Coverage.ratio(methodCoverage, kind); Crap.score(..); Crap.load(..)
-+   Reports.consoleLines(result) -> out
-+   Reports.write(result, files)
-+   -> 1 if summary.aboveThreshold() > 0 else 0
++ FastCrapCommand.main(args)
++   CommandRun.run(args, out, err, ScoringFactory.scoring(), ReportsFactory.reports(version, clock))
++     Arguments.parse(args) -> Arguments(request, files)   // UsageException -> usage, exit 2
++     CrapScoring.score(request) -> ScoringResult          // InvalidInput -> message, exit 2
++       ClassFiles.read(locations) -> ClassFile(bytes, ClassNode)   // version checks here
++       ExecCoverage.load(execFiles).analyze(classes)
++       MethodSet.scored(classFile) -> Complexity.of(method) -> JavacPatterns.generatedDecisions
++       Coverage.ratio(className, methodCoverage, kind, classLoaded); Crap.score; Crap.load
++     Reports.consoleLines(result, files, GATE) -> out
++     Reports.write(result, files)
++     -> 1 if summary.aboveThreshold() > 0 else 0
 ```
 
-`ExecCoverage.analyze` feeds each class's bytes to one JaCoCo `Analyzer` over a
-`CoverageBuilder`; a non-empty `getNoMatchClasses()` is the stale-build error. Scored are the
-methods JaCoCo reports with at least one instruction, which drops bridge and compiler-made methods
-and kept `...Generated` annotations; their complexity comes from `Complexity.of`. The Maven call
-stack is in slice 2.
+The Maven call stack is in slice 2.
 
 ### File tree
 
 ```diff
 + pom.xml  checkstyle.xml  pmd-ruleset.xml  pmd-ruleset-tests.xml  spotbugs-exclude.xml  README.md
-+ .github/workflows/ci.yml  .github/workflows/release.yml (slice 10)
++ .github/workflows/ci.yml  .github/workflows/release.yml (slice 11)  LICENSE (slice 11)
 + fast-crap-cli/pom.xml                             plain jar + shaded "-all" jar
 + fast-crap-cli/src/main/java/tech/konnek/fastcrap/modules/
 +   scoring/  (public types above)  internal/
-+   reports/  Reports.java  ReportFiles.java  ReportsFactory.java  internal/{html,json,xml}/
++   reports/  Reports.java  ReportFiles.java  RunMode.java  ReportsFactory.java  internal/
 +   cli/      FastCrapCommand.java  internal/
 + fast-crap-cli/src/test/java/tech/konnek/fastcrap/ModuleRulesTest.java
 + fast-crap-cli/src/test/resources/patterns/  fixtures/
@@ -330,10 +303,11 @@ stack is in slice 2.
 ### Seams
 
 - `CrapScoring` and `Reports` are the only ways in; the CLI and the plugin never name ASM, JaCoCo
-  or an `internal` type, and get their implementations from the factories.
-- `ReportFile` is the one port (three implementations); a new format is a new adapter package.
+  or an `internal` type.
+- `ReportFile` in `reports.internal` becomes a port when the second file format lands (slice 4
+  or 5); from then on each format is one adapter package.
 - `ModuleRulesTest` (ArchUnit 1.4.1) enforces every mechanised rule of `agents/MODULES.md` from the
-  first commit; with no legacy code there is no violations report.
+  first commit.
 
 ### Alternatives considered
 
@@ -341,11 +315,8 @@ stack is in slice 2.
   maintainer chose an own source-like count.
 - **Reading JaCoCo's XML report** (today's workaround): an extra report step per module.
 - **Own probe replay:** breaks whenever JaCoCo changes strategy; its `Analyzer` is exact.
-- **picocli, Jackson:** a dependency each for ten flags and one fixed shape; hand-written parsing
-  and a small escaping writer suffice; XML uses the JDK's `XMLStreamWriter`.
+- **picocli, Jackson:** a dependency each for ten flags and one fixed shape.
 - **Only a shaded jar:** the plugin would carry relocated copies.
-- **The older boundary layout** (`domain`/`db`/`http` packages): a new codebase starts on the
-  target layout of `agents/MODULES.md`.
 
 ## 4. Vertical slices
 
@@ -357,6 +328,7 @@ stack is in slice 2.
 6. [Score a build whose tests run in several lanes or modules in one run](fast-crap/6-score-several-lanes-in-one-run.md)
 7. [Leave packages or classes out of the score](fast-crap/7-leave-code-out.md)
 8. [Score by line or branch coverage instead](fast-crap/8-line-or-branch-coverage.md)
-9. [See the scores on every build without failing it, also on the Maven site](fast-crap/9-report-without-failing.md)
-10. [Add fast-crap to a project from Maven Central](fast-crap/10-use-from-maven-central.md)
-11. [Keep fast-crap's own code under the threshold](fast-crap/11-score-fast-crap-itself.md)
+9. [See the scores on every build without failing it](fast-crap/9-report-without-failing.md)
+10. [Publish the scores on the project's Maven site](fast-crap/10-publish-on-the-maven-site.md)
+11. [Add fast-crap to a project from Maven Central](fast-crap/11-use-from-maven-central.md)
+12. [Keep fast-crap's own code under the threshold](fast-crap/12-score-fast-crap-itself.md)

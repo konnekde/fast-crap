@@ -7,6 +7,12 @@ one JSON file instead of scraping HTML.
 
 ## The change
 
+- This slice introduces the port if it is the second file format to land (after slice 3's HTML,
+  before the other of slices 4 and 5): `interface ReportFile { void write(ScoringResult result,
+  Path file) throws IOException; }` in `reports.internal`; `HtmlReportFile` moves to
+  `reports.internal.html` and implements it; `ReportsFactory` builds the adapters and passes them
+  into `FileReports`, since `internal` never names an adapter. Landing after the port exists, the
+  slice only adds its adapter package.
 - Adapter package `tech.konnek.fastcrap.modules.reports.internal.json`:
 
 ```java
@@ -32,7 +38,7 @@ final class JsonReportFile implements ReportFile {
     "methods_above_threshold": 3,
     "percent_above_threshold": 0.7,
     "highest_crap": 156.0,
-    "crap_load": 21.4
+    "crap_load": 24.6
   },
   "methods": [
     {
@@ -51,7 +57,7 @@ final class JsonReportFile implements ReportFile {
 ```
 
 - `coverage` is the ratio 0..1; `coverage_kind` is `instruction`, `line` or `branch` (slice 8).
-  `version` is the fast-crap version, read from the jar manifest's `Implementation-Version`.
+  `version` is the one the entry point passed to `ReportsFactory.reports(version, clock)`.
 
 ## The tests that prove it
 

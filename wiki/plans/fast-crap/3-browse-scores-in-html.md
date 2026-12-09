@@ -8,11 +8,12 @@ scored methods by CRAP, complexity or coverage, and filters by name to find, say
 
 ## The change
 
-- Adapter package `tech.konnek.fastcrap.modules.reports.internal.html`:
+- In `tech.konnek.fastcrap.modules.reports.internal`, no port yet (one implementation; the second
+  file format to land turns it into the `ReportFile` port, slice 4 or 5):
 
 ```java
-final class HtmlReportFile implements ReportFile {
-    public void write(ScoringResult result, Path file) throws IOException;
+final class HtmlReportFile {
+    void write(ScoringResult result, Path file) throws IOException;
 }
 ```
 
@@ -20,8 +21,8 @@ final class HtmlReportFile implements ReportFile {
   external assets, every text HTML-escaped. Columns CRAP, CC, Coverage, Method; rows worst first;
   rows above the threshold get class `above` (red). Header: coverage kind, threshold, the summary
   figures. Parent directories created, an existing file replaced.
-- `ReportsFactory` passes `HtmlReportFile` to `FileReports`; `FileReports.write` calls it when
-  `ReportFiles.html()` is present.
+- `FileReports` holds an `HtmlReportFile` and calls it when `ReportFiles.html()` is present.
+  `ConsoleSummary` adds `HTML report: <path>` from the same `ReportFiles`.
 - HTML is written by default in both front ends:
   - CLI: `--html <file>`, default `target/reports/fast-crap/index.html` relative to the working
     directory. The console ends with `HTML report: <path>` before the `OK`/`FAILED` line.
@@ -32,14 +33,14 @@ final class HtmlReportFile implements ReportFile {
 ```text
 +--------------------------------------------------------------------------+
 | fast-crap report                       coverage: instruction  threshold 30 |
-| 412 methods - 3 above threshold (0.7%) - highest 156.0 - CRAP load 21.4  |
+| 412 methods - 3 above threshold (0.7%) - highest 156.0 - CRAP load 24.6  |
 | Filter: [ order______ ]                                                  |
 +--------+------+----------+-----------------------------------------------+
 | CRAP v | CC   | Coverage | Method                                        |
 +--------+------+----------+-----------------------------------------------+
 | 156.0  | 12   |   0.0%   | com.example.Order#price(Cart, int)        [red]|
-|  42.3  |  8   |  21.4%   | com.example.Order#lambda$price$0(Item)    [red]|
-|   4.0  |  2   | 100.0%   | com.example.Cart#add(Item)                    |
+|  39.1  |  8   |  21.4%   | com.example.Order#lambda$price$0(Item)    [red]|
+|   2.0  |  2   | 100.0%   | com.example.Cart#add(Item)                    |
 +--------+------+----------+-----------------------------------------------+
   Click a column header to sort; click again to reverse. Rows above the
   threshold are red. The filter hides rows whose method does not contain
@@ -70,5 +71,5 @@ picks the next method to test from the page.
 
 ## Depends on
 
-Slice 1 for the CLI and the `ReportFile` port. The plugin default reuses slice 2's `CheckMojo`;
+Slice 1 for the CLI and the `reports` module. The plugin default reuses slice 2's `CheckMojo`;
 shipped without slice 2, the CLI half stands alone.
