@@ -4,6 +4,8 @@ import tech.konnek.fastcrap.modules.reports.ReportFiles;
 import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
 import tech.konnek.fastcrap.modules.reports.Reports;
 import tech.konnek.fastcrap.modules.reports.RunMode;
+import tech.konnek.fastcrap.modules.scoring.MethodId;
+import tech.konnek.fastcrap.modules.scoring.MethodScore;
 import tech.konnek.fastcrap.modules.scoring.ScoringResult;
 
 import java.io.IOException;
@@ -11,8 +13,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 public final class FileReports implements Reports {
+
+    // U+0001 in "m<U+0001>x", or a lone surrogate: a character XML 1.0 or UTF-8 cannot hold
+    private static final Pattern UNWRITABLE =
+            Pattern.compile("[^\\t\\n\\r\\u0020-\\uD7FF\\uE000-\\uFFFD\\x{10000}-\\x{10FFFF}]");
+
+    private static final String REPLACEMENT = Character.toString(0xFFFD);
 
     private final ConsoleSummary console;
 
@@ -36,9 +45,25 @@ public final class FileReports implements Reports {
 
     @Override
     public void write(ScoringResult result, ReportFiles files) throws ReportNotWritten {
-        write(html, result, files, files.html());
-        write(json, result, files, files.json());
-        write(xml, result, files, files.xml());
+        final ScoringResult writable = writable(result);
+        write(html, writable, files, files.html());
+        write(json, writable, files, files.json());
+        write(xml, writable, files, files.xml());
+    }
+
+    private static ScoringResult writable(ScoringResult result) {
+        return new ScoringResult(result.scores().stream().map(FileReports::writable).toList(), result.summary());
+    }
+
+    private static MethodScore writable(MethodScore score) {
+        final MethodId id = score.id();
+        return new MethodScore(new MethodId(writable(id.className()), writable(id.methodName()),
+                writable(id.descriptor()), writable(id.displayName())), score.complexity(), score.coverage(),
+                score.crap(), score.crapLoad(), score.aboveThreshold());
+    }
+
+    private static String writable(String name) {
+        return UNWRITABLE.matcher(name).replaceAll(REPLACEMENT);
     }
 
     private static void write(ReportFile format, ScoringResult result, ReportFiles files, Optional<Path> file)

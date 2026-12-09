@@ -6,6 +6,8 @@ import tech.konnek.fastcrap.modules.scoring.ScoringResult;
 import tech.konnek.fastcrap.modules.scoring.Summary;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -120,6 +122,19 @@ class ConsoleSummaryTest {
     void the_header_names_the_coverage_kind() {
         assertEquals("fast-crap 1.0.0 -- coverage: branch, threshold: 30.0", released
                 .consoleLines(FixedResult.withCoverage(CoverageKind.BRANCH), NO_FILES, RunMode.GATE).get(0));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "a newline|10|\\u000a", "an escape|27|\\u001b", "a delete|127|\\u007f", "a tab|9|\\u0009"})
+    void a_control_character_in_a_method_name_is_shown_as_its_unicode_escape(String label, int character,
+            String shown) {
+        final ScoringResult result = new ScoringResult(
+                List.of(FixedResult.score("com.example.X#m" + (char) character + "x()", 3, 0.0, 12.0, true)),
+                new Summary(1, 1, 12.0, 12.0, 100.0, 6.0, CoverageKind.INSTRUCTION));
+
+        assertEquals("   12.0    3      0.0%  com.example.X#m" + shown + "x()",
+                released.consoleLines(result, NO_FILES, RunMode.GATE).get(4));
     }
 
     @Test

@@ -1,18 +1,26 @@
 package tech.konnek.fastcrap.modules.scoring;
 
+import tech.konnek.fastcrap.CraftedClass;
 import tech.konnek.fastcrap.FixtureBuild;
 import tech.konnek.fastcrap.ScoreRows;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class ComplexityCountTest {
@@ -74,5 +82,91 @@ class ComplexityCountTest {
                         "FinallyCopies#finallyCopies(boolean)", 2),
                 arguments("a lambda with an if has its own row with 2", "Constructs#lambda$lambdaHost$0(int)", 2),
                 arguments("the method holding that lambda is 1", "Constructs#lambdaHost()", 1));
+    }
+
+    @Test
+    void a_conditional_jump_that_opens_a_method_counts_as_a_decision(@TempDir Path crafted) throws Exception {
+        final Path classes = CraftedClass.withMethod(crafted, "jumpFirst", code -> {
+            final Label end = new Label();
+            code.visitJumpInsn(Opcodes.IFEQ, end);
+            code.visitLabel(end);
+            code.visitInsn(Opcodes.RETURN);
+        });
+
+        assertEquals(2, ScoreRows.row(FixtureBuild.scoreTogether(List.of(classes), List.of(), 30.0),
+                "com.example.Crafted#jumpFirst()").complexity());
+    }
+
+    private static final int HANDLERS = 30_000;
+
+    @Test
+    void thirty_thousand_catch_all_handlers_without_a_rethrow_are_scored_within_seconds(@TempDir Path crafted)
+            throws Exception {
+        final Path classes = CraftedClass.withMethod(crafted, "handlers", code -> {
+            for (int handler = 0; handler < HANDLERS; handler++) {
+                final Label start = new Label();
+                final Label end = new Label();
+                final Label caught = new Label();
+                code.visitTryCatchBlock(start, end, caught, null);
+                code.visitLabel(start);
+                code.visitInsn(Opcodes.NOP);
+                code.visitLabel(end);
+                code.visitLabel(caught);
+            }
+            code.visitInsn(Opcodes.RETURN);
+        });
+
+        assertEquals(1, assertTimeoutPreemptively(Duration.ofSeconds(10), () -> ScoreRows.row(
+                FixtureBuild.scoreTogether(List.of(classes), List.of(), 30.0), "com.example.Crafted#handlers()"))
+                .complexity());
+    }
+
+    private static void stringSwitchOn(MethodVisitor code, Label end) {
+        code.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "hashCode", "()I", false);
+        code.visitLookupSwitchInsn(end, new int[0], new Label[0]);
+    }
+
+    private static void stringEqualsJumpingTo(MethodVisitor code, Label target) {
+        code.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "equals", "(Ljava/lang/Object;)Z", false);
+        code.visitJumpInsn(Opcodes.IFEQ, target);
+    }
+
+    @Test
+    void the_string_equals_tests_between_two_overlapping_hash_switches_are_not_decisions(@TempDir Path crafted)
+            throws Exception {
+        final Path classes = CraftedClass.withMethod(crafted, "overlapping", code -> {
+            final Label firstEnd = new Label();
+            final Label secondEnd = new Label();
+            final Label exit = new Label();
+            stringSwitchOn(code, firstEnd);
+            stringSwitchOn(code, secondEnd);
+            code.visitInsn(Opcodes.NOP);
+            code.visitLabel(firstEnd);
+            stringEqualsJumpingTo(code, exit);
+            code.visitLabel(secondEnd);
+            stringEqualsJumpingTo(code, exit);
+            code.visitLabel(exit);
+            code.visitInsn(Opcodes.RETURN);
+        });
+
+        assertEquals(2, ScoreRows.row(FixtureBuild.scoreTogether(List.of(classes), List.of(), 30.0),
+                "com.example.Crafted#overlapping()").complexity());
+    }
+
+    @Test
+    void a_hash_switch_whose_default_label_lies_behind_it_covers_the_rest_of_the_method(@TempDir Path crafted)
+            throws Exception {
+        final Path classes = CraftedClass.withMethod(crafted, "backwards", code -> {
+            final Label behind = new Label();
+            final Label exit = new Label();
+            code.visitLabel(behind);
+            stringSwitchOn(code, behind);
+            stringEqualsJumpingTo(code, exit);
+            code.visitLabel(exit);
+            code.visitInsn(Opcodes.RETURN);
+        });
+
+        assertEquals(1, ScoreRows.row(FixtureBuild.scoreTogether(List.of(classes), List.of(), 30.0),
+                "com.example.Crafted#backwards()").complexity());
     }
 }

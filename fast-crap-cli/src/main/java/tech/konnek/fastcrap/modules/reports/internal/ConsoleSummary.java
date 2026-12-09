@@ -9,10 +9,13 @@ import tech.konnek.fastcrap.modules.scoring.Summary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 public final class ConsoleSummary {
 
     private static final double PERCENT = 100.0;
+
+    private static final int DELETE = 0x7F;
 
     private static final String TABLE_ROW = "%7s  %3s  %8s  %s";
 
@@ -56,7 +59,18 @@ public final class ConsoleSummary {
 
     private static String row(MethodScore score) {
         return format(TABLE_ROW, format("%.1f", score.crap()), score.complexity(),
-                format("%.1f%%", score.coverage() * PERCENT), score.id().displayName());
+                format("%.1f%%", score.coverage() * PERCENT), printable(score.id().displayName()));
+    }
+
+    private static String printable(String text) {
+        return text.chars().mapToObj(ConsoleSummary::escaped).collect(Collectors.joining());
+    }
+
+    private static String escaped(int character) {
+        if (character < ' ' || character == DELETE) {
+            return "\\u%04x".formatted(character);
+        }
+        return Character.toString(character);
     }
 
     private static String format(String pattern, Object... arguments) {

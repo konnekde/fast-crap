@@ -3,6 +3,7 @@ package tech.konnek.fastcrap.modules.scoring.internal;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LookupSwitchInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -39,9 +40,12 @@ final class JavacPatterns {
     }
 
     private static Stream<AbstractInsnNode> finallyHandlerCopies(MethodNode method) {
+        final Set<AbstractInsnNode> walked = Collections.newSetFromMap(new IdentityHashMap<>());
+        // A walk that meets a node an earlier walk covered stops: the rest of its path is already in the result.
         return method.tryCatchBlocks.stream().filter(block -> block.type == null)
                 .flatMap(block -> Stream.iterate(block.handler.getNext(),
-                        node -> node != null && node.getOpcode() != Opcodes.ATHROW, AbstractInsnNode::getNext));
+                        node -> node != null && node.getOpcode() != Opcodes.ATHROW, AbstractInsnNode::getNext)
+                        .takeWhile(walked::add));
     }
 
     private static Stream<AbstractInsnNode> stringSwitchDecisions(AbstractInsnNode instruction) {
@@ -86,7 +90,8 @@ final class JavacPatterns {
     }
 
     private static Stream<AbstractInsnNode> alwaysTruePatternTest(AbstractInsnNode instruction) {
-        if (instruction.getOpcode() == Opcodes.IFEQ && previousReal(instruction).getOpcode() == Opcodes.ICONST_1) {
+        if (instruction.getOpcode() == Opcodes.IFEQ && previousReal(instruction) instanceof InsnNode constant
+                && constant.getOpcode() == Opcodes.ICONST_1) {
             return Stream.of(instruction);
         }
         return Stream.empty();

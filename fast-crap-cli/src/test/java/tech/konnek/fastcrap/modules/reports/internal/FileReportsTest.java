@@ -4,17 +4,32 @@ import tech.konnek.fastcrap.FixedResult;
 import tech.konnek.fastcrap.modules.reports.ReportFiles;
 import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
 import tech.konnek.fastcrap.modules.reports.Reports;
+import tech.konnek.fastcrap.modules.reports.ReportsFactory;
 import tech.konnek.fastcrap.modules.reports.internal.html.HtmlReportFile;
+import tech.konnek.fastcrap.modules.scoring.CoverageKind;
+import tech.konnek.fastcrap.modules.scoring.MethodId;
+import tech.konnek.fastcrap.modules.scoring.MethodScore;
+import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.Summary;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.xml.sax.InputSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -100,5 +115,31 @@ class FileReportsTest {
                 assertThrows(ReportNotWritten.class, () -> reports.write(FixedResult.MOCK_UP, htmlAt(file)));
 
         assertTrue(thrown.getMessage().startsWith("fast-crap: cannot write " + file + " ("), thrown.getMessage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "a control character|1", "a lone high surrogate|55296", "a lone low surrogate|56320",
+        "the non-character U+FFFE|65534"})
+    void every_report_is_valid_for_a_method_name_that_xml_or_utf_8_cannot_hold(String label, int character,
+            @TempDir Path dir) throws Exception {
+        final String name = "m" + (char) character + "x";
+        final MethodId id = new MethodId("com.example.X", name, "()V", "com.example.X#" + name + "()");
+        final ScoringResult result = new ScoringResult(List.of(new MethodScore(id, 3, 0.0, 12.0, 6.0, true)),
+                new Summary(1, 1, 12.0, 6.0, 100.0, 6.0, CoverageKind.INSTRUCTION));
+        final ReportFiles files = new ReportFiles("shop", List.of(), Optional.of(dir.resolve("index.html")),
+                Optional.of(dir.resolve("scores.json")), Optional.of(dir.resolve("report.xml")));
+
+        ReportsFactory.reports("dev", Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC))
+                .write(result, files);
+
+        final String replaced = "m\uFFFDx";
+        assertTrue(Files.readString(dir.resolve("index.html"), StandardCharsets.UTF_8)
+                .contains("<td>com.example.X#" + replaced + "()</td>"));
+        assertEquals(replaced, new ObjectMapper().readTree(dir.resolve("scores.json").toFile())
+                .at("/methods/0/method").asText());
+        assertEquals(replaced, DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new InputSource(Files.newBufferedReader(dir.resolve("report.xml"))))
+                .getElementsByTagName("methodName").item(0).getTextContent());
     }
 }

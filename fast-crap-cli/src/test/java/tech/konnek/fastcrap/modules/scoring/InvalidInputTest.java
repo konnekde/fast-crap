@@ -19,7 +19,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -239,6 +242,33 @@ class InvalidInputTest {
 
         assertEquals("fast-crap: " + broken + " is not a readable class file (" + reason + ")",
                 refusalMessage(List.of(broken.getParent()), List.of()));
+    }
+
+    @Test
+    void a_class_file_cut_short_is_refused() throws Exception {
+        final Path file = classes.resolve("com/example/Tiny.class");
+        Files.write(file, Arrays.copyOf(Files.readAllBytes(file), 100));
+
+        assertEquals("fast-crap: " + file + " is not a readable class file (it is truncated or corrupt)",
+                refusalMessage(List.of(classes), List.of()));
+    }
+
+    @Test
+    void a_jar_entry_larger_than_64_mib_is_refused() throws Exception {
+        final Path jar = dir.resolve("lib/bomb.jar");
+        Files.createDirectories(jar.getParent());
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            out.putNextEntry(new JarEntry("com/example/Big.class"));
+            final byte[] zeros = new byte[1 << 20];
+            for (int mib = 0; mib < 64; mib++) {
+                out.write(zeros);
+            }
+            out.write(0);
+            out.closeEntry();
+        }
+
+        assertEquals("fast-crap: " + jar + "!/com/example/Big.class is not a readable class file "
+                + "(it is larger than 64 MiB)", refusalMessage(List.of(jar), List.of()));
     }
 
     @Test

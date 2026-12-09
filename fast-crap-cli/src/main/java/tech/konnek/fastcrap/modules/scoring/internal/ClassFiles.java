@@ -39,6 +39,12 @@ final class ClassFiles {
 
     private static final int MAGIC = 0xCAFEBABE;
 
+    private static final int MAX_CLASS_FILE_MIB = 64;
+
+    private static final int BYTES_PER_MIB = 1024 * 1024;
+
+    private static final int MAX_CLASS_FILE_BYTES = MAX_CLASS_FILE_MIB * BYTES_PER_MIB;
+
     private static final int HEADER_LENGTH = 8;
 
     private static final int MAJOR_VERSION_OFFSET = 6;
@@ -106,7 +112,11 @@ final class ClassFiles {
             for (final JarEntry entry : entries) {
                 final String shown = jar + "!/" + entry.getName();
                 try (InputStream in = archive.getInputStream(entry)) {
-                    files.add(parse(shown, shown, in.readAllBytes()));
+                    final byte[] bytes = in.readNBytes(MAX_CLASS_FILE_BYTES + 1);
+                    if (bytes.length > MAX_CLASS_FILE_BYTES) {
+                        throw unreadable(shown, "it is larger than %d MiB".formatted(MAX_CLASS_FILE_MIB));
+                    }
+                    files.add(parse(shown, shown, bytes));
                 }
             }
         } catch (IOException e) {
@@ -145,6 +155,8 @@ final class ClassFiles {
         } catch (IllegalArgumentException e) {
             throw new InvalidInput(PREFIX + relativePath + " has class version " + major
                     + ", newer than this fast-crap release reads; update fast-crap");
+        } catch (RuntimeException e) {
+            throw unreadable(shown, "it is truncated or corrupt");
         }
         return new ClassFile(relativePath, node.name.replace('/', '.'), bytes, node);
     }
