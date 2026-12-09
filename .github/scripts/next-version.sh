@@ -40,6 +40,12 @@ else
   next=$(printf '%s\n' "$next" "${current%-SNAPSHOT}" | sort -V | tail -n 1)
 fi
 
+# The POM's text reaches the arithmetic and $GITHUB_OUTPUT below: nothing but plain semver may pass.
+if ! [[ $next =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "::error::Next version '$next' is not MAJOR.MINOR.PATCH; fix the version in pom.xml."
+  exit 1
+fi
+
 # A rewritten history can leave a tag behind on a commit main no longer holds: stop rather than retag.
 if git rev-parse -q --verify "refs/tags/v$next" > /dev/null; then
   if [ "$(git rev-parse "v$next^{commit}")" = "$(git rev-parse HEAD)" ]; then

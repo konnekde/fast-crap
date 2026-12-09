@@ -44,4 +44,19 @@ if GITHUB_OUTPUT=/dev/null "$script" > /dev/null 2>&1; then
   echo "FAIL tag elsewhere: expected an error"; failures=$((failures + 1))
 else echo "ok   tag on another commit: error"; fi
 
+# A POM version is attacker-influenced text: bash arithmetic runs the $(...) inside name[...]
+# when the name is a variable the script has set (out), and `set -u` only stops it by accident when not (a).
+for name in a out; do
+  marker="$(mktemp -d)/ran"
+  repo "1.0.$name"'[$(touch '"$marker"')]-SNAPSHOT'
+  out=$(mktemp)
+  if GITHUB_OUTPUT="$out" "$script" > /dev/null 2>&1; then
+    echo "FAIL malformed version ($name[...]): expected an error"; failures=$((failures + 1))
+  elif [ -e "$marker" ]; then
+    echo "FAIL malformed version ($name[...]): the command in the version ran"; failures=$((failures + 1))
+  elif grep -q . "$out"; then
+    echo "FAIL malformed version ($name[...]): wrote '$(tr '\n' ' ' < "$out")' to GITHUB_OUTPUT"; failures=$((failures + 1))
+  else echo "ok   malformed POM version ($name[...]): error, nothing executed, nothing written"; fi
+done
+
 [ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
