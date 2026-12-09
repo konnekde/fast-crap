@@ -48,8 +48,7 @@
 ### 4. The release job
 
 - `ci.yml`, job **release**: runs after **check** and **self-score** on a push to `main` only, one at a time
-  (`concurrency: release`), never for pull requests. It runs in the GitHub environment `release`,
-  which holds the four secrets (see Prerequisites).
+  (`concurrency: release`), never for pull requests.
 - Its checkout keeps no credentials (`persist-credentials: false`); the workflow token reaches only
   the push step.
 
@@ -92,8 +91,8 @@
 
 ### GitHub Actions secrets
 
-- Configure these as **secrets of the environment `release`** (not repository secrets); the release
-  job declares `environment: release` and reads them, nothing else does.
+- Shared secrets (repository or organization level), kept that way so other projects release with
+  the same Central token and signing key; only the release job reads them.
 
 | Secret | Purpose |
 |---|---|
@@ -110,12 +109,10 @@
 ### GitHub settings
 
 - Done by the maintainer in the repository settings, once; nothing in the repository sets them:
-  1. create the environment `release` and restrict its deployment branches to `main`
-  2. move the four secrets above into it and delete any repository-level copies
-  3. branch protection for `main`: block force pushes and deletion. Do **not** require pull
+  1. branch protection for `main`: block force pushes and deletion. Do **not** require pull
      requests: `github-actions[bot]` pushes the two release commits straight to `main`, and a
      rule that blocks that push leaves Central published with nothing tagged
-  4. tag rule for `v*`: block updates and deletion, so a published version's tag never moves
+  2. tag rule for `v*`: block updates and deletion, so a published version's tag never moves
 
 ## Files
 

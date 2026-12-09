@@ -105,8 +105,6 @@ jobs:
     needs: [check, self-score]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The environment holds the four release secrets and is restricted to main.
-    environment: release
     # waitUntil=published makes the deploy wait until Central has the version live.
     timeout-minutes: 60
     permissions:
