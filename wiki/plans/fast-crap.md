@@ -208,7 +208,8 @@ JSON shape: [slice 4](fast-crap/4-scores-as-json.md); XML shape:
 - **ASM** `org.ow2.asm` 9.10.1, the version JaCoCo 0.8.15 is built against; it reads class
   versions up to 71. Updating either means updating both.
 - **Maven.** Plugin API 3.9.x, Java 21. Reporting via `maven-reporting-impl` 4.0.0 (Doxia 2).
-- **Maven Central** (slice 11): a failed upload fails the release workflow; it is re-run by hand.
+- **Maven Central** (slice 11): a failed upload fails the release job before anything is tagged
+  or pushed; it is re-run by hand.
 
 ## 3. Program design
 
@@ -286,7 +287,7 @@ The Maven call stack is in slice 2.
 
 ```diff
 + pom.xml  checkstyle.xml  pmd-ruleset.xml  pmd-ruleset-tests.xml  spotbugs-exclude.xml  README.md
-+ .github/workflows/ci.yml  .github/workflows/release.yml (slice 11)  LICENSE (slice 11)
++ LICENSE (slice 11)   (.github/workflows/ci.yml and .github/scripts/ exist before slice 1)
 + fast-crap-cli/pom.xml                             plain jar + shaded "-all" jar
 + fast-crap-cli/src/main/java/tech/konnek/fastcrap/modules/
 +   scoring/  (public types above)  internal/

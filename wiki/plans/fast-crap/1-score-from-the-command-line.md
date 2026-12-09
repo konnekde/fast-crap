@@ -18,10 +18,10 @@ Build order inside this slice:
    (`spotbugs-exclude.xml`), JaCoCo `prepare-agent` + `check` with the floor 90% line / 85% branch
    per module. Profile `pitest` as `agents/MUTATION.md` describes it. The rule files follow
    `agents/CODE_STYLE.md`. `maven-jar-plugin` writes `addDefaultImplementationEntries`.
-2. **`.github/workflows/ci.yml`.** On push and pull request: JDK 21 (Temurin), `mvn -B verify`,
-   `python3 scripts/check-wiki-docs.py`, then
-   `java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help` (proves the shaded jar starts).
-   `agents/RELEASE.md`'s description of `ci.yml` is updated to list these steps.
+2. **`.github/workflows/ci.yml`** exists already (see `agents/RELEASE.md`): its `check` job runs
+   `mvn -B -ntp verify` on JDK 21 and `java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar
+   --help` as soon as `pom.xml` exists, so this slice changes nothing in it. Its `release` job
+   skips until slice 11 adds the `release` profile.
 3. **`ModuleRulesTest`** in `fast-crap-cli/src/test/java/tech/konnek/fastcrap/`, one ArchUnit rule
    per mechanised rule of `agents/MODULES.md`, failing from the first commit.
 4. **Module `scoring`**: the public types of Phase 3 without `ClassFilter` (slice 7 adds it and the

@@ -62,7 +62,9 @@
 - **Run the quality gates locally before committing Java changes** -- at minimum the tests of the
   module you touched (`mvn -pl <module> test`); the full gate is `mvn verify`, which is what CI runs.
 - **Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)**.
-  - `BREAKING:` is a major bump and needs the user's explicit confirmation first.
+  - A breaking change (`type!:` or a `BREAKING CHANGE:` footer) is a major release and needs the
+    user's explicit confirmation first; every push to `main` with a `feat`, `fix`, `perf` or `revert`
+    commit is released to Maven Central.
   - Full type-to-version mapping: [`RELEASE.md`](RELEASE.md).
 
 ### The pre-commit hook

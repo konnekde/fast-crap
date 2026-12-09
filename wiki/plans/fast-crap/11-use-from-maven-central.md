@@ -15,11 +15,11 @@ builds it locally.
   Portal, `autoPublish` true, `waitUntil` published). The default build needs no credentials.
 - Published: `fast-crap-parent` (pom), `fast-crap-cli` (plain jar plus the `-all` classifier),
   `fast-crap-maven-plugin`.
-- `.github/workflows/release.yml`, as `agents/RELEASE.md` describes it: on push of a tag `v*`,
-  JDK 21, import `GPG_PRIVATE_KEY`, `mvn -B verify`, then `mvn -B -Prelease deploy` with
-  `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `GPG_PASSPHRASE` from repository secrets;
-  then a GitHub release for the tag with generated notes and the `-all` jar attached. The job
-  does not run for pull requests.
+- No workflow change: the `release` job of `.github/workflows/ci.yml` (see `agents/RELEASE.md`)
+  skips while the root `pom.xml` has no `release` profile. Adding the profile in this slice
+  turns it on: the slice's `feat:` commit on `main` releases the POM's version, `1.0.0`
+  (`CENTRAL_USERNAME`, `CENTRAL_TOKEN`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` from repository
+  secrets; a GitHub release with generated notes and the `-all` jar attached).
 - README: installation from Maven Central (plugin snippet with the released version) and the
   download link of the `-all` jar from the GitHub release.
 - License: Apache-2.0. A `LICENSE` file with its text at the repository root, the
@@ -32,7 +32,7 @@ builds it locally.
 
 ## The tests that prove it
 
-- The release workflow's first run, on tag `v1.0.0`, is the test: Central's validation of the
+- The release job's first real run, on the push that adds the profile, is the test: Central's validation of the
   pom, signatures, sources and Javadoc happens only during the real upload, so no earlier job can
   check it. A failed validation fails the workflow with Central's reason; the fix is a new patch
   release.
@@ -40,8 +40,8 @@ builds it locally.
 
 ## How a human sees it working
 
-The maintainer cuts a release as `agents/RELEASE.md` says (version set, commit, tag `v1.0.0`,
-push). The `release` workflow turns green; within the Central Portal's publishing time
+The maintainer pushes this slice's `feat:` commit to `main`. The `release` job turns green,
+`main` gains the commits `chore(release): v1.0.0` and the next `-SNAPSHOT`, and the tag `v1.0.0`; within the Central Portal's publishing time
 `https://repo1.maven.org/maven2/tech/konnek/fast-crap/fast-crap-maven-plugin/1.0.0/` lists the
 jar, and in a fresh project outside this repository
 
