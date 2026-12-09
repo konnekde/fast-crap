@@ -7,7 +7,7 @@
   <parent>
     <groupId>tech.konnek.fast-crap</groupId>
     <artifactId>fast-crap-parent</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2-SNAPSHOT</version>
   </parent>
 
   <artifactId>fast-crap-cli</artifactId>
