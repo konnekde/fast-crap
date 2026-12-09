@@ -1,0 +1,316 @@
+# fast-crap
+
+The CRAP metric for Java 21 and newer. fast-crap scores every method of your code by how complex
+it is and how little your tests run it -- read straight from the compiled class files and the
+`jacoco.exec` files your tests already leave behind. It ships as a command-line jar and a Maven
+plugin.
+
+> **Status: in development, not released yet.** This README describes the behaviour the plan in
+> [`wiki/plans/fast-crap.md`](wiki/plans/fast-crap.md) specifies. Sections name the slice that
+> delivers them; until a slice lands, its part does not work yet.
+
+- [Why fast-crap](#why-fast-crap)
+- [Quick start](#quick-start)
+- [Using the command line](#using-the-command-line)
+- [Using the Maven plugin](#using-the-maven-plugin)
+- [Reports](#reports)
+- [How the score is calculated](#how-the-score-is-calculated)
+- [How it works inside](#how-it-works-inside)
+- [Building fast-crap](#building-fast-crap)
+- [License](#license)
+
+## Why fast-crap
+
+CRAP (Change Risk Anti-Patterns) points at the methods that are dangerous to change: complex
+*and* badly tested. A complex method with good tests is fine; a simple method without tests is
+fine. The combination is what bites.
+
+- **crap4j**, the original tool (2008), cannot read the class files Java 21+ compilers write, and
+  it brings its own JUnit 3/4 runner, so it cannot run JUnit 5 either.
+- **The usual workaround** -- JaCoCo writes an XML report, then another plugin applies the formula
+  to it -- costs an extra report step, inherits JaCoCo's idea of complexity, and gives you one
+  HTML page.
+- **fast-crap** reads the class files itself (ASM), counts complexity itself the way the source
+  reads, takes coverage straight from `jacoco.exec` (JaCoCo's own analyzer), and writes console,
+  HTML, JSON and crap4j-style XML output.
+
+## Quick start
+
+Run your tests with the JaCoCo agent as usual (this leaves `target/jacoco.exec`), then:
+
+```text
+java -jar fast-crap-cli-<version>-all.jar \
+  --classes target/classes --exec target/jacoco.exec --threshold 30
+```
+
+```text
+fast-crap 1.0.0 -- coverage: instruction, threshold: 30.0
+Scored 412 methods: 3 above the threshold (0.7%), highest 156.0, CRAP load 24.6
+
+   CRAP   CC  COVERAGE  METHOD
+  156.0   12      0.0%  com.example.Order#price(Cart, int)
+   39.1    8     21.4%  com.example.Order#lambda$price$0(Item)
+   32.2    6     10.0%  com.example.Invoice#total()
+
+HTML report: target/reports/fast-crap/index.html
+FAILED: 3 methods above the threshold 30.0
+```
+
+Or in Maven:
+
+```xml
+<plugin>
+  <groupId>tech.konnek.fast-crap</groupId>
+  <artifactId>fast-crap-maven-plugin</artifactId>
+  <version>1.0.0</version>
+  <configuration>
+    <threshold>30</threshold>
+  </configuration>
+</plugin>
+```
+
+```text
+mvn verify fast-crap:check
+```
+
+## Using the command line
+
+Download `fast-crap-cli-<version>-all.jar` (it bundles everything it needs) and run it with
+Java 21 or newer.
+
+| Flag | Repeatable | Meaning | Slice |
+|---|---|---|---|
+| `--classes <dir or jar>` | yes | compiled classes to score (jars from slice 6) | 1 |
+| `--exec <file>` | yes, merged | a JaCoCo coverage file | 1 |
+| `--threshold <number>` | no | **required**, above 0 -- there is no default | 1 |
+| `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` | 3 |
+| `--json <file>` | no | also write the JSON report there | 4 |
+| `--xml <file>` | no | also write the crap4j-style XML report there | 5 |
+| `--include <glob>` / `--exclude <glob>` | yes | which classes to score | 7 |
+| `--coverage instruction\|line\|branch` | no | coverage measure, default `instruction` | 8 |
+| `--help` | no | usage text | 1 |
+
+Exit codes: `0` no method above the threshold, `1` at least one above, `2` the input was wrong
+(the message is on the error stream and nothing is scored).
+
+Several `--exec` files are merged: a method counts as covered where any of them ran it, so unit
+tests and integration-test lanes can be scored together.
+
+Class patterns (`--include`, `--exclude`) match the fully qualified class name with dots: `*` is
+any run of characters except `.`, `**` any run including `.`, `?` one character except `.`.
+`com.example.Order*` covers `Order` and its nested classes (`com.example.Order$Line`). A class is
+scored when no include is given or one matches, and no exclude matches.
+
+## Using the Maven plugin
+
+Goals:
+
+| Goal | What it does | Slice |
+|---|---|---|
+| `check` | writes the reports, then fails the build when a method is above the threshold | 2 |
+| `report` | writes the reports and never fails the build | 9 |
+| `report` under `<reporting>` | adds a "fast-crap" page to the Maven site (`mvn verify site`) | 10 |
+
+Parameters (user properties in brackets):
+
+| Parameter | Default |
+|---|---|
+| `threshold` (`fastcrap.threshold`) | none, required |
+| `classesDirectories` | `${project.build.outputDirectory}` |
+| `execFiles` | `${project.build.directory}/jacoco.exec` |
+| `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module |
+| `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` |
+| `jsonReport`, `xmlReport` | not written unless set |
+| `includes`, `excludes` | all classes / none |
+| `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) |
+
+A module with `pom` packaging is skipped silently; a module whose class directories hold no
+`.class` file logs `fast-crap: no classes in target/classes; module skipped`.
+
+## Reports
+
+- **Console** -- the summary and every method above the threshold, worst first.
+- **HTML** (default) -- one self-contained page: every scored method, sortable by any column,
+  filterable by name, methods above the threshold in red.
+- **JSON** -- for dashboards and CI tooling; snake_case properties, methods worst first:
+
+  ```json
+  {
+    "tool": "fast-crap",
+    "version": "1.0.0",
+    "coverage_kind": "instruction",
+    "threshold": 30.0,
+    "summary": { "methods": 412, "methods_above_threshold": 3, "percent_above_threshold": 0.7,
+                 "highest_crap": 156.0, "crap_load": 24.6 },
+    "methods": [ { "class": "com.example.Order", "method": "price",
+                   "descriptor": "(Lcom/example/Cart;I)D",
+                   "display_name": "com.example.Order#price(Cart, int)",
+                   "complexity": 12, "coverage": 0.0, "crap": 156.0, "crap_load": 12.4,
+                   "above_threshold": true } ]
+  }
+  ```
+
+- **crap4j XML** -- the `crap_result` format crap4j wrote, for tools that already read crap4j
+  results. Coverage there is a percentage (0-100), as crap4j wrote it.
+
+## How the score is calculated
+
+### The formula
+
+For one method with cyclomatic complexity `comp` and coverage `cov` (a ratio from 0 to 1):
+
+```text
+CRAP(m) = comp(m)^2 * (1 - cov(m))^3 + comp(m)
+```
+
+- Fully covered (`cov = 1`): the first term vanishes, `CRAP = comp`. A tested method never scores
+  below its own complexity.
+- Not covered at all (`cov = 0`): `CRAP = comp^2 + comp`. Complexity hurts quadratically.
+- Coverage enters cubed, so the first tests on a method lower its score fastest.
+
+Worked examples:
+
+| Method | comp | cov | Calculation | CRAP |
+|---|---|---|---|---|
+| `Order#price` | 12 | 0.0 | 12^2 * 1^3 + 12 = 144 + 12 | 156.0 |
+| `Order#lambda$price$0` | 8 | 0.214 | 8^2 * 0.786^3 + 8 = 64 * 0.4856 + 8 | 39.1 |
+| `Invoice#total` | 6 | 0.10 | 6^2 * 0.9^3 + 6 = 36 * 0.729 + 6 | 32.2 |
+| `Cart#add` | 2 | 1.0 | 2^2 * 0^3 + 2 | 2.0 |
+
+What it takes to stay under 30: a method with complexity 5 or less passes even untested
+(5^2 + 5 = 30, and a score *equal* to the threshold passes); complexity 6 needs at least about
+13% coverage; complexity 31 or more fails however well it is tested.
+
+### The threshold
+
+You always choose it -- there is no default. crap4j's classic value is 30; stricter teams use
+values as low as 6. A method fails when its score is **strictly above** the threshold.
+
+### Complexity
+
+fast-crap counts the cyclomatic complexity of each method the way it reads in source:
+
+```text
+complexity = 1 + one per decision
+```
+
+| Counts 1 each | Counts nothing |
+|---|---|
+| `if`, `else if` | `else` |
+| loop condition (`for`, `while`, `do`/`while`, enhanced `for`) | `try`, `finally`, `catch` |
+| `&&`, `\|\|` (each operand jump) | `default` of a switch |
+| `?:` | branches only the compiler wrote (below) |
+| each switch target (`case 1, 2 ->` is one target) | |
+| `instanceof` pattern test, record pattern test | |
+| `when` guard | |
+
+It is counted from the bytecode -- javac compiles each source decision into a conditional jump or
+a switch target -- so the rule in bytecode terms is `1 + conditional jumps + sum over switches of
+(distinct targets including default - 1)`. Then the jumps javac adds without you writing them are
+removed again:
+
+| What you wrote | What javac adds | fast-crap |
+|---|---|---|
+| `switch` on a `String` | a switch on `hashCode()` plus `equals` checks, then a second switch | counts only the second switch: one per case |
+| try-with-resources | null checks on the resource, jumps in the suppressed-exception handler | not counted |
+| `assert x > 0` | a check of `$assertionsDisabled`, and a jump in `<clinit>` that sets it | not counted; `x > 0` counts |
+| record pattern `case Point(int x, int y)` | handlers around the accessor calls that rethrow `MatchException` | not counted; the pattern test counts |
+| exhaustive `switch` without `default` | a default that throws | adds nothing by the switch rule |
+
+One known difference from source-level tools: a boolean expression stored or returned as a value
+(`return a == b;`) compiles to a jump and counts 1, as it does in JaCoCo.
+
+### Coverage
+
+Coverage comes from your `jacoco.exec` files, read with JaCoCo's own analyzer, so it matches
+JaCoCo's numbers exactly.
+
+| `--coverage` | Ratio | A method without any |
+|---|---|---|
+| `instruction` (default) | covered bytecode instructions / instructions | -- |
+| `line` | covered lines / lines (a partly covered line counts) | classes without line numbers are an error |
+| `branch` | covered branches / branches | no branches: 1.0 if the method ran at all, else 0.0 |
+
+A class that appears in no coverage file was never loaded by the tests: its methods have
+coverage 0.
+
+### Which methods are scored
+
+- Every method with code: constructors and static initialisers included, and each **lambda as its
+  own row** (`com.example.Order#lambda$price$0(Item)`), so a complex lambda cannot hide inside a
+  simple method.
+- Not scored: abstract and native methods, bridge and other synthetic methods (lambdas excepted),
+  synthetic classes, and classes or methods annotated with an annotation kept in the class file
+  whose name contains `Generated` (Lombok, MapStruct, and similar). Generators whose annotation
+  the compiler drops need an `--exclude`.
+- Compiler-made methods JaCoCo does not measure (enum `values`/`valueOf`, a record's
+  `equals`/`hashCode`/`toString`, empty private constructors) are scored with coverage 1 when the
+  tests loaded their class, else 0.
+
+### Summary figures
+
+- **CRAP load** -- crap4j's estimate of the work needed to bring the code under the threshold.
+  For each method above the threshold `comp * (1 - cov) + comp / threshold`, summed. In the
+  example: `12.4 + 6.55 + 5.6 = 24.6`.
+- **% above threshold** -- methods above the threshold / methods scored * 100 (3 / 412 = 0.7%).
+- **Highest** -- the worst single score.
+
+## How it works inside
+
+```mermaid
+sequenceDiagram
+    actor Dev as Developer / CI
+    participant FC as fast-crap
+    participant FS as File system
+    Dev->>FC: classes, exec files, threshold
+    FC->>FS: read every .class (directories, jars)
+    FC->>FC: parse with ASM; class version below 21 or unreadable? stop (exit 2)
+    FC->>FS: read the jacoco.exec files, merge them
+    FC->>FC: JaCoCo analysis: covered instructions / lines / branches per method
+    FC->>FC: own complexity count per method, minus javac-added jumps
+    FC->>FC: CRAP per method, summary, worst first
+    FC->>FS: write HTML / JSON / XML
+    FC-->>Dev: console summary, exit 0 / 1 / 2
+```
+
+1. **Read the classes.** Directories are walked and jars read entry by entry (`META-INF/**`,
+   `module-info`, `package-info` skipped). Each class is parsed with ASM 9.10.1. Class files below
+   Java 21 (version 65) are refused, and so are versions newer than the bundled ASM reads.
+2. **Read the coverage.** All `jacoco.exec` files are merged by JaCoCo 0.8.15. JaCoCo identifies
+   a class by a checksum of its bytes, which is how fast-crap notices stale coverage: if a class
+   was recompiled after the tests ran, or two coverage files come from different builds, it stops
+   with a message instead of reporting numbers that belong to other code.
+3. **Measure each method.** JaCoCo's analyzer maps the recorded probes to covered instructions,
+   lines and branches per method -- fast-crap does not reimplement JaCoCo's probe placement. The
+   complexity is fast-crap's own count, so the definition above holds independently of JaCoCo's
+   filters.
+4. **Score and report.** Each method gets its CRAP score; the result is sorted worst first and
+   handed to the report writers.
+
+Why ASM and JaCoCo stay in step: JaCoCo 0.8.15 is built against ASM 9.10.1, so both read exactly
+the same class versions; upgrading one means upgrading the other.
+
+Code layout (details in [`agents/MODULES.md`](agents/MODULES.md)):
+
+| Module | Artifact | Role |
+|---|---|---|
+| `scoring` | `fast-crap-cli` | reads classes and coverage, counts complexity, scores |
+| `reports` | `fast-crap-cli` | console lines and the HTML / JSON / XML files |
+| `cli` | `fast-crap-cli` | the `java -jar` entry point |
+| `maven` | `fast-crap-maven-plugin` | the `check` and `report` goals |
+
+## Building fast-crap
+
+Requires JDK 21+ and Maven 3.9+.
+
+```text
+mvn verify
+```
+
+The build runs the tests, Checkstyle, PMD, SpotBugs, and a JaCoCo coverage floor (90% line, 85%
+branch). CI also scores fast-crap with itself at threshold 6. How the project is planned and
+built is described in [`CLAUDE.md`](CLAUDE.md) and [`agents/`](agents/).
+
+## License
+
+Apache License 2.0.
