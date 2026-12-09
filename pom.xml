@@ -7,7 +7,7 @@
 
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-parent</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>fast-crap (parent)</name>
   <description>The CRAP metric for Java 21 and newer, read straight from compiled class files and JaCoCo exec files.</description>
