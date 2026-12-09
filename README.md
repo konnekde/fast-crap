@@ -264,7 +264,7 @@ sequenceDiagram
     participant FS as File system
     Dev->>FC: classes, exec files, threshold
     FC->>FS: read every .class (directories, jars)
-    FC->>FC: parse with ASM; class version below 21 or unreadable? stop (exit 2)
+    FC->>FC: parse with ASM -- class version below 21 or unreadable? stop (exit 2)
     FC->>FS: read the jacoco.exec files, merge them
     FC->>FC: JaCoCo analysis: covered instructions / lines / branches per method
     FC->>FC: own complexity count per method, minus javac-added jumps

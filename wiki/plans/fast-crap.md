@@ -145,9 +145,9 @@ sequenceDiagram
     participant FS as File system
     Dev->>CLI: java -jar ... --classes --exec --threshold
     CLI->>FS: read every .class under --classes (dirs, jars)
-    CLI->>CLI: parse with ASM; version below 65 or unreadable? exit 2
+    CLI->>CLI: parse with ASM -- version below 65 or unreadable? exit 2
     CLI->>FS: read --exec files (JaCoCo format), merge
-    CLI->>CLI: JaCoCo analysis per method; stale class ids? exit 2
+    CLI->>CLI: JaCoCo analysis per method -- stale class ids? exit 2
     CLI->>CLI: own complexity count, join by method, score, summarise
     CLI->>FS: write HTML / JSON / XML reports
     CLI-->>Dev: console summary, exit 0 / 1 / 2
