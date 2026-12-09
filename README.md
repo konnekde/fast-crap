@@ -420,8 +420,9 @@ mvn verify
 ```
 
 The build runs the tests, Checkstyle, PMD, SpotBugs, and a JaCoCo coverage floor (90% line, 85%
-branch). CI also scores fast-crap with itself at threshold 6. How the project is planned and
-built is described in [`CLAUDE.md`](CLAUDE.md) and [`agents/`](agents/).
+branch). CI also scores fast-crap with itself at threshold 6 and scans the full git history for
+secrets with gitleaks. How the project is planned and built is described in
+[`CLAUDE.md`](CLAUDE.md) and [`agents/`](agents/).
 
 ## License
 

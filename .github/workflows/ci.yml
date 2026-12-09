@@ -15,6 +15,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The gitleaks binary, not gitleaks-action: the action needs a paid license for organizations.
+      # --redact keeps a finding's secret out of the log; any finding fails the job.
+      - name: Scan for secrets
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          dir=$(mktemp -d)
+          archive=gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz
+          base=https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}
+          curl -fsSL -o "$dir/$archive" "$base/$archive"
+          curl -fsSL -o "$dir/checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd "$dir" && grep " $archive\$" checksums.txt | sha256sum --check -)
+          tar -xzf "$dir/$archive" -C "$dir" gitleaks
+          "$dir/gitleaks" git --redact -v .
 
       - name: Check the plans
         run: python3 scripts/check-wiki-docs.py

@@ -11,9 +11,11 @@
 
 - `.github/workflows/ci.yml`, job **check**:
 
-1. `python3 scripts/check-wiki-docs.py` -- the plan checker
-2. `.github/scripts/test-next-version.sh` -- the tests of the version script
-3. once `pom.xml` exists: `mvn -B -ntp verify` on JDK 21 (Temurin) -- tests, static analysis,
+1. `gitleaks git --redact -v .` over the full git history (the pinned release binary, checked
+   against its published checksums) -- the secret scan; any finding fails the job
+2. `python3 scripts/check-wiki-docs.py` -- the plan checker
+3. `.github/scripts/test-next-version.sh` -- the tests of the version script
+4. once `pom.xml` exists: `mvn -B -ntp verify` on JDK 21 (Temurin) -- tests, static analysis,
    coverage -- then `java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help`, which proves
    the shaded jar starts
 
