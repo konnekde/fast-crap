@@ -61,6 +61,7 @@
   never just the branch diff. "Not in the diff" is not "was never there".
 - **Run the quality gates locally before committing Java changes** -- at minimum the tests of the
   module you touched (`mvn -pl <module> test`); the full gate is `mvn verify`, which is what CI runs.
+- CI scores fast-crap with fast-crap at threshold 6; a method above 6 fails the pull request.
 - **Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)**.
   - A breaking change (`type!:` or a `BREAKING CHANGE:` footer) is a major release and needs the
     user's explicit confirmation first; every push to `main` with a `feat`, `fix`, `perf` or `revert`

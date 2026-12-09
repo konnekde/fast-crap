@@ -1,0 +1,70 @@
+{
+  "tool": "fast-crap",
+  "version": "1.0.0",
+  "coverage_kind": "instruction",
+  "threshold": 30.0,
+  "summary": {
+    "methods": 412,
+    "methods_above_threshold": 3,
+    "percent_above_threshold": 0.7281553,
+    "highest_crap": 156.04,
+    "crap_load": 24.55
+  },
+  "methods": [
+    {
+      "class": "com.example.X",
+      "method": "m",
+      "descriptor": "()V",
+      "display_name": "com.example.Order#price(Cart, int)",
+      "complexity": 12,
+      "coverage": 0.0,
+      "crap": 156.04,
+      "crap_load": 0.0,
+      "above_threshold": true
+    },
+    {
+      "class": "com.example.X",
+      "method": "m",
+      "descriptor": "()V",
+      "display_name": "com.example.Order#lambda$price$0(Item)",
+      "complexity": 8,
+      "coverage": 0.2142857,
+      "crap": 39.0768,
+      "crap_load": 0.0,
+      "above_threshold": true
+    },
+    {
+      "class": "com.example.X",
+      "method": "m",
+      "descriptor": "()V",
+      "display_name": "com.example.Invoice#total()",
+      "complexity": 6,
+      "coverage": 0.1,
+      "crap": 32.2,
+      "crap_load": 0.0,
+      "above_threshold": true
+    },
+    {
+      "class": "com.example.X",
+      "method": "m",
+      "descriptor": "()V",
+      "display_name": "com.example.Invoice#id()",
+      "complexity": 2,
+      "coverage": 1.0,
+      "crap": 2.0,
+      "crap_load": 0.0,
+      "above_threshold": false
+    },
+    {
+      "class": "com.example.X",
+      "method": "m",
+      "descriptor": "()V",
+      "display_name": "com.example.Order#<init>(Cart)",
+      "complexity": 1,
+      "coverage": 1.0,
+      "crap": 1.0,
+      "crap_load": 0.0,
+      "above_threshold": false
+    }
+  ]
+}

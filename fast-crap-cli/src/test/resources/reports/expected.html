@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fast-crap report</title>
+<style>
+body { font-family: sans-serif; margin: 1.5em; }
+h1 { font-size: 1.4em; margin-bottom: 0.2em; }
+table { border-collapse: collapse; }
+th, td { padding: 0.25em 0.75em; text-align: right; }
+th { cursor: pointer; border-bottom: 2px solid #888; user-select: none; }
+th:last-child, td:last-child { text-align: left; }
+th[aria-sort=ascending]::after { content: " \25B4"; }
+th[aria-sort=descending]::after { content: " \25BE"; }
+tr.above { background: #fdd; color: #900; }
+</style>
+</head>
+<body>
+<h1>fast-crap report</h1>
+<p>coverage: instruction - threshold 30.0</p>
+<p>412 methods - 3 above threshold (0.7%) - highest 156.0 - CRAP load 24.6</p>
+<p><label>Filter: <input id="filter" type="text"></label></p>
+<table>
+<thead>
+<tr><th data-type="number" data-first="descending" aria-sort="descending">CRAP</th><th data-type="number" data-first="descending">CC</th><th data-type="number" data-first="ascending">Coverage</th><th data-type="text" data-first="ascending">Method</th></tr>
+</thead>
+<tbody>
+<tr class="above"><td>156.0</td><td>12</td><td>0.0%</td><td>com.example.Order#price(Cart, int)</td></tr>
+<tr class="above"><td>39.1</td><td>8</td><td>21.4%</td><td>com.example.Order#lambda$price$0(Item)</td></tr>
+<tr class="above"><td>32.2</td><td>6</td><td>10.0%</td><td>com.example.Invoice#total()</td></tr>
+<tr><td>2.0</td><td>2</td><td>100.0%</td><td>com.example.Invoice#id()</td></tr>
+<tr><td>1.0</td><td>1</td><td>100.0%</td><td>com.example.Order#&lt;init&gt;(Cart)</td></tr>
+</tbody>
+</table>
+<p>Click a column header to sort; click again to reverse. Rows above the threshold are red. The filter hides rows whose method does not contain the typed text (case ignored).</p>
+<script>
+(function () {
+  var body = document.querySelector('tbody');
+  var headers = Array.prototype.slice.call(document.querySelectorAll('th'));
+  var filter = document.getElementById('filter');
+  function valueOf(row, column, numeric) {
+    var text = row.cells[column].textContent;
+    return numeric ? parseFloat(text) : text;
+  }
+  headers.forEach(function (header, column) {
+    header.addEventListener('click', function () {
+      var numeric = header.dataset.type === 'number';
+      var current = header.getAttribute('aria-sort');
+      var direction = header.dataset.first;
+      if (current) {
+        direction = current === 'ascending' ? 'descending' : 'ascending';
+      }
+      headers.forEach(function (other) { other.removeAttribute('aria-sort'); });
+      header.setAttribute('aria-sort', direction);
+      var sign = direction === 'ascending' ? 1 : -1;
+      var rows = Array.prototype.slice.call(body.rows);
+      rows.sort(function (a, b) {
+        var left = valueOf(a, column, numeric);
+        var right = valueOf(b, column, numeric);
+        return sign * (left < right ? -1 : left > right ? 1 : 0);
+      });
+      rows.forEach(function (row) { body.appendChild(row); });
+    });
+  });
+  filter.addEventListener('input', function () {
+    var needle = filter.value.toLowerCase();
+    Array.prototype.forEach.call(body.rows, function (row) {
+      row.hidden = row.cells[3].textContent.toLowerCase().indexOf(needle) < 0;
+    });
+  });
+}());
+</script>
+</body>
+</html>

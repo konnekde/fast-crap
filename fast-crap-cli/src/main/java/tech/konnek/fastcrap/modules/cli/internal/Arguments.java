@@ -1,0 +1,124 @@
+package tech.konnek.fastcrap.modules.cli.internal;
+
+import tech.konnek.fastcrap.modules.reports.ReportFiles;
+import tech.konnek.fastcrap.modules.scoring.ClassFilter;
+import tech.konnek.fastcrap.modules.scoring.CoverageKind;
+import tech.konnek.fastcrap.modules.scoring.InvalidInput;
+import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+record Arguments(ScoringRequest request, ReportFiles files) {
+
+    private static final String CLASSES = "--classes";
+
+    private static final String EXEC = "--exec";
+
+    private static final Path DEFAULT_HTML = Path.of("target/reports/fast-crap/index.html");
+
+    private static final String HTML = "--html";
+
+    private static final String JSON = "--json";
+
+    private static final String XML = "--xml";
+
+    private static final String THRESHOLD = "--threshold";
+
+    private static final String INCLUDE = "--include";
+
+    private static final String EXCLUDE = "--exclude";
+
+    private static final String COVERAGE = "--coverage";
+
+    private static final Set<String> FLAGS_WITH_A_VALUE =
+            Set.of(CLASSES, EXEC, THRESHOLD, HTML, JSON, XML, INCLUDE, EXCLUDE, COVERAGE);
+
+    private static final Set<String> REPEATABLE = Set.of(CLASSES, EXEC, INCLUDE, EXCLUDE);
+
+    static Arguments parse(String... args) throws UsageException, InvalidInput {
+        final Map<String, List<String>> given = valuesByFlag(args);
+        final List<Path> classes = paths(given, CLASSES);
+        final List<Path> execs = paths(given, EXEC);
+        if (classes.isEmpty() || execs.isEmpty()) {
+            throw new UsageException();
+        }
+        final ScoringRequest request = new ScoringRequest(classes, execs, threshold(given), coverage(given),
+                new ClassFilter(all(given, INCLUDE), all(given, EXCLUDE)));
+        final Path html = first(given, HTML).map(Path::of).orElse(DEFAULT_HTML);
+        return new Arguments(request, new ReportFiles(workingDirectoryName(), classes, Optional.of(html),
+                first(given, JSON).map(Path::of), first(given, XML).map(Path::of)));
+    }
+
+    private static Map<String, List<String>> valuesByFlag(String... args) throws UsageException {
+        final Map<String, List<String>> given = new HashMap<>();
+        for (int i = 0; i < args.length; i += 2) {
+            final String flag = args[i];
+            if (!FLAGS_WITH_A_VALUE.contains(flag)) {
+                throw new UsageException();
+            }
+            if (i + 1 == args.length) {
+                throw new UsageException("fast-crap: %s needs a value".formatted(flag));
+            }
+            final List<String> values = given.computeIfAbsent(flag, key -> new ArrayList<>());
+            values.add(args[i + 1]);
+            if (values.size() > 1 && !REPEATABLE.contains(flag)) {
+                throw new UsageException("fast-crap: %s given twice".formatted(flag));
+            }
+        }
+        return given;
+    }
+
+    private static List<String> all(Map<String, List<String>> given, String flag) {
+        return given.getOrDefault(flag, List.of());
+    }
+
+    private static Optional<String> first(Map<String, List<String>> given, String flag) {
+        return all(given, flag).stream().findFirst();
+    }
+
+    private static List<Path> paths(Map<String, List<String>> given, String flag) {
+        return all(given, flag).stream().map(Path::of).toList();
+    }
+
+    private static double threshold(Map<String, List<String>> given) throws InvalidInput {
+        return number(first(given, THRESHOLD).orElseThrow(() -> new InvalidInput(
+                "fast-crap: --threshold is required, e.g. --threshold 30 (crap4j's classic value)")));
+    }
+
+    private static CoverageKind coverage(Map<String, List<String>> given) throws UsageException {
+        final String text = first(given, COVERAGE).orElse(CoverageKind.INSTRUCTION.name());
+        try {
+            return CoverageKind.valueOf(text.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new UsageException();
+        }
+    }
+
+    private static String workingDirectoryName() {
+        return Objects.toString(Path.of("").toAbsolutePath().getFileName(), "");
+    }
+
+    private static double number(String text) throws InvalidInput {
+        final double value = parsed(text);
+        if (value > 0) {
+            return value;
+        }
+        throw new InvalidInput("fast-crap: --threshold must be a number above 0, got '" + text + "'");
+    }
+
+    private static double parsed(String text) {
+        try {
+            return Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+}

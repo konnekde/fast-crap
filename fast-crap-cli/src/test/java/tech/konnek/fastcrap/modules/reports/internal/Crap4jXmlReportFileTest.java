@@ -1,0 +1,129 @@
+package tech.konnek.fastcrap.modules.reports.internal;
+
+import tech.konnek.fastcrap.GoldenFile;
+import tech.konnek.fastcrap.modules.reports.ReportFiles;
+import tech.konnek.fastcrap.modules.reports.Reports;
+import tech.konnek.fastcrap.modules.reports.internal.xml.Crap4jXmlReportFile;
+import tech.konnek.fastcrap.modules.scoring.CoverageKind;
+import tech.konnek.fastcrap.modules.scoring.MethodId;
+import tech.konnek.fastcrap.modules.scoring.MethodScore;
+import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.Summary;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class Crap4jXmlReportFileTest {
+
+    private static final Clock KATHMANDU =
+            Clock.fixed(Instant.parse("2026-12-08T08:18:11Z"), ZoneId.of("Asia/Kathmandu"));
+
+    private static final ScoringResult MOCK_UP_WITH_IDS = new ScoringResult(List.of(
+            score("com.example.Order", "price", "(Lcom/example/Cart;I)D", "price(Cart, int)", 12, 0.0, 156.04, 12.4),
+            score("com.example.Order", "lambda$price$0", "(Lcom/example/Item;)D", "lambda$price$0(Item)", 8,
+                    0.2142857, 39.0768, 6.55),
+            score("com.example.Invoice", "total", "()D", "total()", 6, 0.1, 32.2, 5.6),
+            score("com.example.Invoice", "id", "()I", "id()", 2, 1.0, 2.0, 0.0),
+            score("com.example.Order", "<init>", "(Lcom/example/Cart;)V", "<init>(Cart)", 1, 1.0, 1.0, 0.0)),
+            new Summary(5, 3, 156.04, 24.55, 60.0, 30.0, CoverageKind.INSTRUCTION));
+
+    private static final List<String> LEFT_OUT = List.of("/crap_result/testClassDirectories",
+            "/crap_result/sourceDirectories", "/crap_result/libClasspaths", "/crap_result/stats/global",
+            "/crap_result/stats/shareStatsUrl");
+
+    private final Reports reports = new FileReports(new ConsoleSummary("dev"), new InMemoryReportFile(),
+            new InMemoryReportFile(), new Crap4jXmlReportFile(KATHMANDU));
+
+    private static MethodScore score(String className, String methodName, String descriptor, String signature,
+            int complexity, double coverage, double crap, double crapLoad) {
+        final MethodId id = new MethodId(className, methodName, descriptor, className + "#" + signature);
+        return new MethodScore(id, complexity, coverage, crap, crapLoad, crapLoad > 0);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("locales")
+    void the_result_renders_the_golden_file(String label, Locale locale, @TempDir Path dir) throws IOException {
+        final Path file = dir.resolve("report.xml");
+        final Locale before = Locale.getDefault();
+        Locale.setDefault(locale);
+        try {
+            reports.write(MOCK_UP_WITH_IDS, xmlTo(file));
+        } finally {
+            Locale.setDefault(before);
+        }
+
+        assertEquals(GoldenFile.read("expected-crap4j.xml"), Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * crap4j-sample.xml is written from the element order of crap4j's own writer ({@code SystemCrapStats.toXml},
+     * {@code CrapProject.toXml} in github.com/ZsoltFabok/org.crap4j, EPL-1.0). It is cross-checked against the
+     * real report {@code CrapReport.xml} in github.com/mrdavidlaing/crap4net-with-hudson-crap4j; no file of either
+     * is copied.
+     */
+    @Test
+    void the_elements_and_their_nesting_are_those_of_a_crap4j_report_but_for_the_ones_left_out(@TempDir Path dir)
+            throws Exception {
+        final Path file = dir.resolve("report.xml");
+
+        reports.write(MOCK_UP_WITH_IDS, xmlTo(file));
+
+        assertEquals(
+                elementPaths(GoldenFile.read("crap4j-sample.xml")).stream()
+                        .filter(path -> LEFT_OUT.stream().noneMatch(path::startsWith)).toList(),
+                elementPaths(Files.readString(file, StandardCharsets.UTF_8)));
+    }
+
+    private static ReportFiles xmlTo(Path file) {
+        return new ReportFiles("shop", List.of(Path.of("target/classes"), Path.of("lib/order.jar")),
+                Optional.empty(), Optional.empty(), Optional.of(file));
+    }
+
+    private static List<String> elementPaths(String xml) throws Exception {
+        final Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new InputSource(new StringReader(xml)));
+        final List<String> paths = new ArrayList<>();
+        collect(document.getDocumentElement(), "", paths);
+        return paths.stream().distinct().toList();
+    }
+
+    private static void collect(Element element, String parent, List<String> paths) {
+        final String path = parent + "/" + element.getTagName();
+        paths.add(path);
+        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element nested) {
+                collect(nested, path, paths);
+            }
+        }
+    }
+
+    static Stream<Arguments> locales() {
+        return Stream.of(Arguments.of("english", Locale.US), Arguments.of("German, with a decimal comma",
+                Locale.GERMANY));
+    }
+}

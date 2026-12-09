@@ -9,6 +9,7 @@ plugin.
 > Sections name the slice that delivers them; until a slice lands, its part does not work yet.
 
 - [Why fast-crap](#why-fast-crap)
+- [Installation](#installation)
 - [Quick start](#quick-start)
 - [Using the command line](#using-the-command-line)
 - [Using the Maven plugin](#using-the-maven-plugin)
@@ -32,6 +33,30 @@ fine. The combination is what bites.
 - **fast-crap** reads the class files itself (ASM), counts complexity itself the way the source
   reads, takes coverage straight from `jacoco.exec` (JaCoCo's own analyzer), and writes console,
   HTML, JSON and crap4j-style XML output.
+
+## Installation
+
+fast-crap is published to Maven Central; you do not need to clone or build it.
+
+**Maven plugin.** Add it to the `<build><plugins>` of your `pom.xml`:
+
+```xml
+<plugin>
+  <groupId>tech.konnek.fast-crap</groupId>
+  <artifactId>fast-crap-maven-plugin</artifactId>
+  <version>1.0.0</version>
+</plugin>
+```
+
+`1.0.0` is the latest release on Maven Central; the newest version is listed on
+[its Maven Central page](https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin).
+How to configure and run it: [Using the Maven plugin](#using-the-maven-plugin).
+
+**Command-line jar.** Download `fast-crap-cli-<version>-all.jar` from the
+[latest GitHub release](../../releases/latest) (every release has the jar attached). It bundles
+everything it needs and runs with Java 21 or newer:
+[Using the command line](#using-the-command-line). The same jar without the `-all` classifier,
+`tech.konnek.fast-crap:fast-crap-cli`, is on Maven Central.
 
 ## Quick start
 
@@ -102,6 +127,27 @@ scored when no include is given or one matches, and no exclude matches.
 
 ## Using the Maven plugin
 
+Add the plugin with a threshold, run the tests with the JaCoCo agent, then check:
+
+```xml
+<plugin>
+  <groupId>tech.konnek.fast-crap</groupId>
+  <artifactId>fast-crap-maven-plugin</artifactId>
+  <version>1.0.0</version>
+  <configuration>
+    <threshold>30</threshold>
+  </configuration>
+</plugin>
+```
+
+```text
+mvn verify fast-crap:check
+```
+
+The build log ends with the console summary and, when a method is above the threshold,
+`BUILD FAILURE` with `FAILED: 3 methods above the threshold 30.0`. Paths in the messages are
+relative to the project's base directory.
+
 Goals:
 
 | Goal | What it does | Slice |
@@ -112,19 +158,92 @@ Goals:
 
 Parameters (user properties in brackets):
 
-| Parameter | Default |
-|---|---|
-| `threshold` (`fastcrap.threshold`) | none, required |
-| `classesDirectories` | `${project.build.outputDirectory}` |
-| `execFiles` | `${project.build.directory}/jacoco.exec` |
-| `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module |
-| `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` |
-| `jsonReport`, `xmlReport` | not written unless set |
-| `includes`, `excludes` | all classes / none |
-| `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) |
+| Parameter | Default | Slice |
+|---|---|---|
+| `threshold` (`fastcrap.threshold`) | none, required, above 0 | 2 |
+| `classesDirectories` | `${project.build.outputDirectory}` | 2 |
+| `execFiles` | `${project.build.directory}/jacoco.exec` | 2 |
+| `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module (case ignored) | 2 |
+| `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` | 3 |
+| `jsonReport`, `xmlReport` | not written unless set | 4, 5 |
+| `includes`, `excludes` | all classes / none | 7 |
+| `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) | 8 |
 
 A module with `pom` packaging is skipped silently; a module whose class directories hold no
-`.class` file logs `fast-crap: no classes in target/classes; module skipped`.
+`.class` file logs `fast-crap: no classes in target/classes; module skipped`. A default class
+directory that does not exist is skipped the same way; a configured one that does not exist fails
+the build with `fast-crap: no class files at <path>`. When several `execFiles` are listed and only
+some exist, the build fails with `fast-crap: no coverage file at <path>` for the absent one.
+
+### Report only
+
+A team that is not ready to gate on CRAP yet can see the scores of every build without failing it:
+
+```text
+mvn verify fast-crap:report
+```
+
+The build log shows the same summary as `check`, ending with
+`REPORT ONLY: 3 methods above the threshold 30.0; the build is not failed`, then `BUILD SUCCESS`.
+The HTML page is written to `target/reports/fast-crap/index.html`, as `check` writes it.
+
+- `report` takes the parameters of `check` listed above, except `htmlReport`: the page always goes
+  to the report output directory (`${project.build.directory}/reports`) under `fast-crap/index.html`.
+  The `threshold` stays required: it decides which rows are red and what the summary counts.
+- Input errors end the build with their message, as they do for `check`; only a method above the
+  threshold does not.
+- A module with `pom` packaging or without `.class` files is skipped; Maven logs
+  `Skipping tech.konnek.fast-crap:fast-crap-maven-plugin:<version>:report report goal`.
+- A project that binds `check` to `verify` still fails there, before `report` runs, when a method is
+  above the threshold; leave `check` unbound while the team only watches its scores.
+
+### Maven site
+
+A team that publishes a Maven site can show the scores beside its other project reports. List the
+`report` goal under `<reporting>` and pin `maven-site-plugin` 3.20.0 or newer, the first release
+that runs Doxia 2 (the line `maven-reporting-impl` 4 belongs to):
+
+```xml
+<build>
+  <plugins>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-site-plugin</artifactId>
+      <version>3.20.0</version>
+    </plugin>
+  </plugins>
+</build>
+
+<reporting>
+  <plugins>
+    <plugin>
+      <groupId>tech.konnek.fast-crap</groupId>
+      <artifactId>fast-crap-maven-plugin</artifactId>
+      <version>1.0.0</version>
+      <configuration>
+        <threshold>30</threshold>
+      </configuration>
+      <reportSets>
+        <reportSet>
+          <reports>
+            <report>report</report>
+          </reports>
+        </reportSet>
+      </reportSets>
+    </plugin>
+  </plugins>
+</reporting>
+```
+
+```text
+mvn verify site
+```
+
+`site` compiles nothing and runs no tests, so `verify` goes first: it leaves the classes and
+`target/jacoco.exec` that the report reads. The page lands in `target/site/fast-crap/index.html`,
+and "fast-crap" appears under Project Reports (`target/site/project-reports.html`). The build log
+shows the same summary as `report`; the build is not failed by a method above the threshold.
+`<configuration>` under `<reporting>` takes the parameters of `report` listed above.
 
 ## Reports
 
@@ -150,7 +269,15 @@ A module with `pom` packaging is skipped silently; a module whose class director
   ```
 
 - **crap4j XML** -- the `crap_result` format crap4j wrote, for tools that already read crap4j
-  results. Coverage there is a percentage (0-100), as crap4j wrote it.
+  results. Coverage there is a percentage (0-100), as crap4j wrote it; numbers are written with a
+  dot and two decimals, except `crapLoad` and a whole `crapThreshold`, which are whole numbers
+  because crap4j's readers parse them as integers (the load is rounded to the nearest). `project`
+  is the working directory's name (command line) or the Maven `artifactId`; `fullMethod` is the
+  method as fast-crap names it, without its class (`price(Cart, int)`).
+  Left out, because fast-crap has nothing to put there: `testClassDirectories`,
+  `sourceDirectories`, `libClasspaths`, the `global...` benchmark figures (`globalAverage`,
+  `globalCraploadAverage`, `globalCrapMethodAverage`, `globalTotalMethodAverage` and their four
+  `...Diff` counterparts) and `shareStatsUrl`.
 
 ## How the score is calculated
 

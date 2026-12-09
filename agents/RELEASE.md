@@ -45,11 +45,12 @@
 
 ### 4. The release job
 
-- `ci.yml`, job **release**: runs after **check** on a push to `main` only, one at a time
+- `ci.yml`, job **release**: runs after **check** and **self-score** on a push to `main` only, one at a time
   (`concurrency: release`), never for pull requests.
 
 1. works out the next version; stops here when there is nothing to release
-2. `mvn versions:set` to the release version, then `mvn -B -ntp -P release deploy -DskipTests`:
+2. `mvn versions:set` to the release version, then
+   `mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true`:
    sources and Javadoc jars, GPG signatures, upload to the Central Portal, waiting until the
    version is published
 3. commits `chore(release): v<version>` as `github-actions[bot]`, tags it `v<version>`, sets the
