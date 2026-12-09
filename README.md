@@ -257,21 +257,7 @@ coverage 0.
 
 ## How it works inside
 
-```mermaid
-sequenceDiagram
-    actor Dev as Developer / CI
-    participant FC as fast-crap
-    participant FS as File system
-    Dev->>FC: classes, exec files, threshold
-    FC->>FS: read every .class (directories, jars)
-    FC->>FC: parse with ASM -- class version below 21 or unreadable? stop (exit 2)
-    FC->>FS: read the jacoco.exec files, merge them
-    FC->>FC: JaCoCo analysis: covered instructions / lines / branches per method
-    FC->>FC: own complexity count per method, minus javac-added jumps
-    FC->>FC: CRAP per method, summary, worst first
-    FC->>FS: write HTML / JSON / XML
-    FC-->>Dev: console summary, exit 0 / 1 / 2
-```
+![How fast-crap scores a build: read classes, read coverage, measure, score, report](docs/images/how-it-works.png)
 
 1. **Read the classes.** Directories are walked and jars read entry by entry (`META-INF/**`,
    `module-info`, `package-info` skipped). Each class is parsed with ASM 9.10.1. Class files below
