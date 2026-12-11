@@ -80,7 +80,7 @@ public final class SourceCrapScoring implements SourceScoring {
     private List<MethodScore> scores(FileCoverage file, Path report, double threshold, List<String> warnings)
             throws InvalidInput {
         final String shown = shown(file.file());
-        if (!shown.endsWith(".php")) {
+        if (!lister.reads(shown)) {
             warnings.add("fast-crap: skipped %s -- not a PHP, JavaScript or TypeScript file".formatted(shown));
             return List.of();
         }
@@ -118,15 +118,16 @@ public final class SourceCrapScoring implements SourceScoring {
     }
 
     private static MethodScore notParsed(String shown, double threshold) {
-        return new MethodScore(new MethodId(shown, "(not parsed)", "", shown + " (not parsed)"), 0, 0.0,
+        return new MethodScore(new MethodId(shown, "(not parsed)", "", shown + " (not parsed)", shown), 0, 0.0,
                 NOT_PARSED_FACTOR * threshold, NOT_PARSED_FACTOR, true);
     }
 
     private static MethodScore score(SourceFunction function, FileCoverage owned, double threshold) {
         final double ratio = Coverage.sourceRatio(owned.statements(), owned.calls());
         final double crap = Crap.score(function.complexity(), ratio);
-        return new MethodScore(new MethodId(function.container(), function.name(), "", function.displayName()),
-                function.complexity(), ratio, crap, Crap.load(function.complexity(), ratio, threshold),
-                crap > threshold);
+        final MethodId id = new MethodId(function.container(), function.name(), "", function.displayName(),
+                function.file());
+        return new MethodScore(id, function.complexity(), ratio, crap,
+                Crap.load(function.complexity(), ratio, threshold), crap > threshold);
     }
 }

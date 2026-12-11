@@ -52,8 +52,9 @@ final class Coverage {
     }
 
     static double sourceRatio(List<Count> statements, List<Count> calls) {
-        if (statements.isEmpty()) {
-            return allOrNothing(calls.stream().anyMatch(call -> call.hits() > 0));
+        final boolean called = calls.stream().anyMatch(call -> call.hits() > 0);
+        if (statements.isEmpty() || !called && !calls.isEmpty()) {
+            return allOrNothing(called);
         }
         return (double) statements.stream().filter(statement -> statement.hits() > 0).count() / statements.size();
     }

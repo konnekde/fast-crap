@@ -69,6 +69,15 @@ class CoverageKindTest {
     }
 
     @Test
+    void line_coverage_does_not_refuse_a_class_whose_only_code_is_a_private_empty_constructor() throws Exception {
+        final ScoringResult result = FixtureBuild.compile(dir, "fixtures/Constants.java", "fixtures/Tiny.java")
+                .run("com.example.Tiny", "ranOnce", 1)
+                .score(THRESHOLD, CoverageKind.LINE);
+
+        assertEquals(1.0, ScoreRows.row(result, "com.example.Tiny#ranOnce(int)").coverage());
+    }
+
+    @Test
     void line_coverage_counts_a_partly_covered_line_as_covered() throws Exception {
         final ScoringResult result = FixtureBuild.compile(dir, "fixtures/LineKinds.java")
                 .run("com.example.LineKinds", "partlyCoveredLine", true, 1, 2)

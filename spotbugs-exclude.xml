@@ -5,4 +5,7 @@
   <Match>
     <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.php\.Php(Lexer|Parser).*"/>
   </Match>
+  <Match>
+    <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.javascript\.JavaScript(Lexer|Parser).*"/>
+  </Match>
 </FindBugsFilter>

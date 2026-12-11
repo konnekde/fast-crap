@@ -55,13 +55,13 @@ jobs:
         if: hashFiles('pom.xml') != ''
         run: java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help
 
-      - name: Check ASM, JaCoCo and ANTLR are relocated in the CLI jar
+      - name: Check ASM, JaCoCo, ANTLR and Jackson are relocated in the CLI jar
         if: hashFiles('pom.xml') != ''
         run: |
           unrelocated=$(unzip -l fast-crap-cli/target/fast-crap-cli-*-all.jar \
-            | grep -E 'org/(objectweb/asm|jacoco|antlr)/' | grep -v 'tech/konnek/fastcrap/shaded/' || true)
+            | grep -E '(org/(objectweb/asm|jacoco|antlr)|com/fasterxml/jackson/core)/' | grep -v 'tech/konnek/fastcrap/shaded/' || true)
           if [ -n "$unrelocated" ]; then
-            echo "ASM, JaCoCo or ANTLR classes outside tech/konnek/fastcrap/shaded/:"
+            echo "ASM, JaCoCo, ANTLR or Jackson classes outside tech/konnek/fastcrap/shaded/:"
             echo "$unrelocated"
             exit 1
           fi

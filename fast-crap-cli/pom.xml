@@ -32,6 +32,10 @@
       <groupId>org.antlr</groupId>
       <artifactId>antlr4-runtime</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-core</artifactId>
+    </dependency>
 
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -41,6 +45,11 @@
     <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jacoco</groupId>
+      <artifactId>org.jacoco.agent</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -57,7 +66,7 @@
         <artifactId>antlr4-maven-plugin</artifactId>
         <executions>
           <execution>
-            <id>generate-php-parser</id>
+            <id>generate-parsers</id>
             <goals>
               <goal>antlr4</goal>
             </goals>
@@ -75,6 +84,24 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <excludedGroups>heap</excludedGroups>
+          <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+        </configuration>
+        <executions>
+          <execution>
+            <id>heap</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <argLine>@{argLine} -Xmx256m</argLine>
+              <groups>heap</groups>
+              <excludedGroups combine.self="override"/>
+              <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -112,8 +139,18 @@
                   <pattern>org.antlr</pattern>
                   <shadedPattern>tech.konnek.fastcrap.shaded.org.antlr</shadedPattern>
                 </relocation>
+                <relocation>
+                  <pattern>com.fasterxml.jackson.core</pattern>
+                  <shadedPattern>tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core</shadedPattern>
+                </relocation>
               </relocations>
               <filters>
+                <filter>
+                  <artifact>com.fasterxml.jackson.core:jackson-core</artifact>
+                  <excludes>
+                    <exclude>META-INF/versions/**</exclude>
+                  </excludes>
+                </filter>
                 <filter>
                   <artifact>*:*</artifact>
                   <excludes>

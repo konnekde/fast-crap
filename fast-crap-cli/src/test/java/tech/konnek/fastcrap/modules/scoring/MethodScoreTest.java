@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MethodScoreTest {
 
     private static MethodScore scoreWithCoverage(double coverage) {
-        return new MethodScore(new MethodId("com.example.Order", "price", "()V", "com.example.Order#price()"), 1,
+        return new MethodScore(new MethodId("com.example.Order", "price", "()V", "com.example.Order#price()", ""), 1,
                 coverage, 1.0, 0.0, false);
     }
 

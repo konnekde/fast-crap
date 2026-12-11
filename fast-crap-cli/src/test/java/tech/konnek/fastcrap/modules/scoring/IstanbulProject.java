@@ -1,0 +1,161 @@
+package tech.konnek.fastcrap.modules.scoring;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A small JavaScript project in a temporary directory: sources written as given, one hand-written
+ * {@code coverage-final.json} in Istanbul's layout naming them by absolute path, scored through
+ * {@code ScoringFactory.sourceScoring()}. Columns are 0-based, as Istanbul writes them.
+ */
+public final class IstanbulProject {
+
+    public static final String THIN_SOURCE = "function one() { return 1; }\n";
+
+    public static final List<Hit> THIN_COVERAGE = List.of(stmt(1, 17, 1), call(1, 9, 1));
+
+    private static final List<String> FIXTURE_SOURCES = List.of("src/cart.js", "src/format.js");
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final Path dir;
+
+    private final Map<String, Object> entries = new LinkedHashMap<>();
+
+    private Path current;
+
+    private IstanbulProject(Path dir) {
+        this.dir = dir;
+    }
+
+    /** What a coverage file counts: a statement or a function call at a position. */
+    public sealed interface Hit permits Statement, Call {
+    }
+
+    public record Statement(int line, int column, long count) implements Hit {
+    }
+
+    public record Call(int line, int column, long count) implements Hit {
+    }
+
+    public static IstanbulProject at(Path dir) {
+        return new IstanbulProject(dir);
+    }
+
+    public static IstanbulProject fixtureIn(Path dir) throws IOException {
+        final IstanbulProject project = at(dir);
+        for (String path : FIXTURE_SOURCES) {
+            project.file(path, resource("/javascript/" + path));
+        }
+        project.writeReport(new String(resource("/javascript/coverage-final.json.template"), StandardCharsets.UTF_8)
+                .replace("${root}", dir.toAbsolutePath().toString()));
+        return project;
+    }
+
+    private static byte[] resource(String name) throws IOException {
+        try (InputStream stream = IstanbulProject.class.getResourceAsStream(name)) {
+            return stream.readAllBytes();
+        }
+    }
+
+    public static Hit stmt(int line, int column, long count) {
+        return new Statement(line, column, count);
+    }
+
+    public static Hit call(int line, int column, long count) {
+        return new Call(line, column, count);
+    }
+
+    public IstanbulProject file(String path, String source) throws IOException {
+        return file(path, source.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public IstanbulProject file(String path, byte[] source) throws IOException {
+        current = dir.resolve(path);
+        Files.createDirectories(current.getParent());
+        Files.write(current, source);
+        return this;
+    }
+
+    public IstanbulProject istanbul(List<Hit> hits) {
+        return istanbul(hits.toArray(Hit[]::new));
+    }
+
+    public IstanbulProject istanbul(Hit... hits) {
+        return istanbulNamed(current.toAbsolutePath().toString(), hits);
+    }
+
+    public IstanbulProject istanbulNamed(String path, Hit... hits) {
+        entries.put(path, entry(path, hits));
+        return this;
+    }
+
+    private static Map<String, Object> entry(String path, Hit... hits) {
+        final Map<String, Object> statementMap = new LinkedHashMap<>();
+        final Map<String, Object> statements = new LinkedHashMap<>();
+        final Map<String, Object> fnMap = new LinkedHashMap<>();
+        final Map<String, Object> calls = new LinkedHashMap<>();
+        for (Hit hit : hits) {
+            switch (hit) {
+                case Statement statement -> {
+                    final String key = Integer.toString(statements.size());
+                    statementMap.put(key, Map.of("start", position(statement.line(), statement.column()),
+                            "end", position(statement.line(), statement.column() + 1)));
+                    statements.put(key, statement.count());
+                }
+                case Call call -> {
+                    final String key = Integer.toString(calls.size());
+                    final Map<String, Object> range = Map.of("start", position(call.line(), call.column()),
+                            "end", position(call.line(), call.column() + 1));
+                    fnMap.put(key, Map.of("name", "f" + key, "decl", range, "loc", range, "line", call.line()));
+                    calls.put(key, call.count());
+                }
+            }
+        }
+        final Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("path", path);
+        entry.put("statementMap", statementMap);
+        entry.put("s", statements);
+        entry.put("fnMap", fnMap);
+        entry.put("f", calls);
+        return entry;
+    }
+
+    private static Map<String, Object> position(int line, int column) {
+        return Map.of("line", line, "column", column);
+    }
+
+    public Path report() {
+        return dir.resolve("coverage/coverage-final.json");
+    }
+
+    public Path writeReport() throws IOException {
+        return writeReport(JSON.writeValueAsString(entries));
+    }
+
+    public Path writeReport(String content) throws IOException {
+        return writeReport(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public Path writeReport(byte[] content) throws IOException {
+        Files.createDirectories(report().getParent());
+        return Files.write(report(), content);
+    }
+
+    public ScoringResult score(double threshold) throws IOException, InvalidInput {
+        return scoreReports(threshold, writeReport());
+    }
+
+    public ScoringResult scoreReports(double threshold, Path... reports) throws InvalidInput {
+        return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), List.of(),
+                threshold, CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
+    }
+}

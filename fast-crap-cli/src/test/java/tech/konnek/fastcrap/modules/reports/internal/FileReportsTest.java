@@ -124,7 +124,7 @@ class FileReportsTest {
     void every_report_is_valid_for_a_method_name_that_xml_or_utf_8_cannot_hold(String label, int character,
             @TempDir Path dir) throws Exception {
         final String name = "m" + (char) character + "x";
-        final MethodId id = new MethodId("com.example.X", name, "()V", "com.example.X#" + name + "()");
+        final MethodId id = new MethodId("com.example.X", name, "()V", "com.example.X#" + name + "()", "");
         final ScoringResult result = new ScoringResult(List.of(new MethodScore(id, 3, 0.0, 12.0, 6.0, true)),
                 new Summary(1, 1, 12.0, 6.0, 100.0, 6.0, CoverageKind.INSTRUCTION), List.of());
         final ReportFiles files = new ReportFiles("shop", List.of(), Optional.of(dir.resolve("index.html")),

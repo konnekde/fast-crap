@@ -59,8 +59,8 @@ public final class FileReports implements Reports {
     private static MethodScore writable(MethodScore score) {
         final MethodId id = score.id();
         return new MethodScore(new MethodId(writable(id.className()), writable(id.methodName()),
-                writable(id.descriptor()), writable(id.displayName())), score.complexity(), score.coverage(),
-                score.crap(), score.crapLoad(), score.aboveThreshold());
+                writable(id.descriptor()), writable(id.displayName()), writable(id.file())), score.complexity(),
+                score.coverage(), score.crap(), score.crapLoad(), score.aboveThreshold());
     }
 
     private static String writable(String name) {

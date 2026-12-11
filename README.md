@@ -132,7 +132,7 @@ Java 21 or newer.
 |---|---|---|
 | `--classes <dir or jar>` | yes | compiled classes to score |
 | `--exec <file>` | yes, merged | a JaCoCo coverage file |
-| `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report, instead of `--classes` and `--exec` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
+| `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report or an Istanbul `coverage-final.json`, instead of `--classes` and `--exec` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
 | `--threshold <number>` | no | **required**, above 0 -- there is no default |
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
 | `--json <file>` | no | also write the JSON report there |
@@ -430,14 +430,28 @@ coverage 0.
 
 ## PHP, JavaScript and TypeScript
 
-PHP is scored from the Clover XML report PHPUnit writes and the `.php` sources it names; the
-sources are parsed with an ANTLR grammar, so no PHP installation is needed. JavaScript and
-TypeScript follow in later releases.
+PHP is scored from the Clover XML report PHPUnit writes and the `.php` sources it names;
+JavaScript from the Istanbul `coverage-final.json` and the `.js`, `.mjs` and `.cjs` sources it
+names. The sources are parsed with ANTLR grammars, so neither PHP nor Node is needed to score.
+TypeScript follows in a later release.
 
 ```text
 phpunit --coverage-clover build/clover.xml
 java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --threshold 30
 ```
+
+Every JavaScript test runner that can write Istanbul's `json` reporter works; the file is
+`coverage-final.json`:
+
+```text
+npx vitest run --coverage --coverage.reporter=json
+npx jest --coverage --coverageReporters=json
+npx c8 --reporter=json npm test
+npx nyc --reporter=json npm test
+java -jar fast-crap-cli-<version>-all.jar --coverage-report coverage/coverage-final.json --threshold 30
+```
+
+A Clover report and an Istanbul report can be given in one run.
 
 - `--coverage-report` replaces `--classes` and `--exec`; a run gives either those two or one or
   more reports, never both. Several reports naming the same file are added up. Each report is
@@ -460,6 +474,38 @@ java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --t
   nested function is its own row and does not add to its parent.
 - Coverage is statement coverage: the covered statements of the function over all of them. A
   function with no statements is 1.0 when it was called, else 0.0.
+- A function whose call count in the report is 0 scores 0% coverage, whatever its statements
+  say. A function called at least once is scored by its statements.
+
+JavaScript:
+
+- Every function with a body is one row: declarations, methods, getters and setters,
+  constructors, generators, async functions, function expressions and arrow functions. Rows are
+  named after what JavaScript's `Function.name` gives: `src/cart.js#Cart.total`,
+  `src/cart.js#Cart.get count`, `src/format.js#formatPrice`, and `$arrow@14` / `$function@14` for
+  an anonymous function (`:<column>` is added when two functions on a line would share a name),
+  nested below the function that holds them: `src/cart.js#Cart.total$arrow@13`. A computed key
+  keeps its raw text: `[Symbol.iterator]() {}` in `Cart` is `src/cart.js#Cart.[Symbol.iterator]`.
+- Complexity is 1 for the function plus one for each `if`, `while`, `do-while`, `for` with a
+  condition, `for-in`, `for-of`, `&&`, `||`, `?:`, `??`, `&&=`, `||=`, `??=`, each `?.`, and each
+  group of `case` labels of a `switch` (`default` counts nothing). `catch`, `finally` and default
+  parameter values are not counted; a nested function is its own row and does not add to its
+  parent. Class field initializers and `static { }` blocks are not functions and add no row.
+- Coverage is Istanbul's statement coverage; a function without statements takes its call
+  count from `fnMap`. A count is attributed to the function that holds its line and column.
+  The V8-based providers (Vitest's `v8`, c8) write every statement as a whole line and leave out
+  the arrow callbacks that sit inside another function; all functions on a line then share that
+  line's statements. Vitest's `istanbul` provider, Jest and nyc write exact positions.
+- A function whose call count in `f` is 0 scores 0% coverage, whatever its statements say: the
+  V8-based providers mark the declaration line of a one-line function as run even when the
+  function never was. A function called at least once is scored by its statements.
+- Lines end at `\n`, `\r\n` and `\r` (U+2028 and U+2029 are not line ends). Babel-based and V8
+  providers count those two characters differently, so a source that contains them can have its
+  counts attributed a line off.
+- A regular expression after a `)` (`if (x) /re/.test(y)`) and HTML comments (`<!--`) are not
+  parsed; such a file is a `(not parsed)` row. Excluded with `--exclude`, it is left out.
+- The Jackson streaming parser reads the report; it is bundled in the `-all` jar under
+  `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
 
 ## How it works inside
 
@@ -519,5 +565,15 @@ Third-party code:
   parameter defaults are parsed as expressions (so `new` works in a default, PHP 8.1); an arrow
   function may be `static` and may declare a return type (`static fn (int $x): int => $x`);
   `PhpLexerBase` has a `package` line.
+- The JavaScript grammar (`JavaScriptLexer.g4`, `JavaScriptParser.g4`) and `JavaScriptLexerBase.java`,
+  `JavaScriptParserBase.java` come from
+  [antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/javascript/javascript)
+  at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, Copyright (c) 2014 Bart Kiers and
+  Alexandre Vitorelli; (c) 2017-2020 Ivan Kochurkin, Positive Technologies; (c) 2018 Juan Alvarez;
+  (c) 2019 Student Main. The license text stays in the grammar files' headers. Local changes:
+  `import.meta` is an expression; `&&=` and `||=` are tokens and assignment operators; the two base
+  classes have a `package` line and are otherwise unchanged.
+- The Jackson streaming parser (`jackson-core`, Apache License 2.0), bundled in the `-all` jar under
+  `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
 - The ANTLR 4 runtime (BSD 3-Clause), bundled in the `-all` jar under
   `tech.konnek.fastcrap.shaded.org.antlr`.

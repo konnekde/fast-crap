@@ -18,7 +18,8 @@ public final class CommandRun {
                    fast-crap --coverage-report <file> --threshold <number>
               --classes <dir or jar>    compiled classes to score; repeatable
               --exec <file>             JaCoCo coverage file; repeatable, merged
-              --coverage-report <file>  coverage report of a PHP project (Clover XML); repeatable, counts added up
+              --coverage-report <file>  Clover XML, Cobertura XML or Istanbul JSON coverage report; \
+            repeatable, counts added up
               --threshold <number>      CRAP score above which a method fails; required, above 0
               --html <file>             HTML report path; default target/reports/fast-crap/index.html
               --json <file>             JSON report path; not written unless named

@@ -61,7 +61,7 @@ class Crap4jXmlReportFileTest {
 
     private static MethodScore score(String className, String methodName, String descriptor, String signature,
             int complexity, double coverage, double crap, double crapLoad) {
-        final MethodId id = new MethodId(className, methodName, descriptor, className + "#" + signature);
+        final MethodId id = new MethodId(className, methodName, descriptor, className + "#" + signature, "");
         return new MethodScore(id, complexity, coverage, crap, crapLoad, crapLoad > 0);
     }
 
@@ -97,6 +97,42 @@ class Crap4jXmlReportFileTest {
                 elementPaths(GoldenFile.read("crap4j-sample.xml")).stream()
                         .filter(path -> LEFT_OUT.stream().noneMatch(path::startsWith)).toList(),
                 elementPaths(Files.readString(file, StandardCharsets.UTF_8)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("javascriptRows")
+    void a_javascript_row_has_its_file_as_package_and_the_rest_as_class(String label, MethodId id,
+            String packageName, String className, String fullMethod, @TempDir Path dir) throws Exception {
+        final Path file = dir.resolve("report.xml");
+        final ScoringResult result = new ScoringResult(List.of(new MethodScore(id, 3, 1.0, 3.0, 0.0, false)),
+                new Summary(1, 0, 3.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of());
+
+        reports.write(result, xmlTo(file));
+
+        final Element method = (Element) DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(file.toFile()).getElementsByTagName("method").item(0);
+        assertEquals(List.of(packageName, className, fullMethod),
+                List.of("package", "className", "fullMethod").stream()
+                        .map(tag -> method.getElementsByTagName(tag).item(0).getTextContent()).toList());
+    }
+
+    static Stream<Arguments> javascriptRows() {
+        return Stream.of(
+                Arguments.of("a method",
+                        new MethodId("src/cart.js#Cart", "total", "", "src/cart.js#Cart.total", "src/cart.js"),
+                        "src/cart.js", "Cart", "Cart.total"),
+                Arguments.of("a file-level function",
+                        new MethodId("src/cart.js", "clamp", "", "src/cart.js#clamp", "src/cart.js"),
+                        "src/cart.js", "", "clamp"),
+                Arguments.of("a # in the path",
+                        new MethodId("C#/cart.js#Cart", "total", "", "C#/cart.js#Cart.total", "C#/cart.js"),
+                        "C#/cart.js", "Cart", "Cart.total"),
+                Arguments.of("a private method",
+                        new MethodId("src/cart.js#Cart", "#x", "", "src/cart.js#Cart.#x", "src/cart.js"),
+                        "src/cart.js", "Cart", "Cart.#x"),
+                Arguments.of("a not-parsed row with a # in its path",
+                        new MethodId("C#/old.js", "(not parsed)", "", "C#/old.js (not parsed)", "C#/old.js"),
+                        "C#/old.js", "", "(not parsed)"));
     }
 
     private static ReportFiles xmlTo(Path file) {

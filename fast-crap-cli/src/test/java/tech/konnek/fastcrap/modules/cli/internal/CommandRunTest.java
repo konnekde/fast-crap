@@ -8,6 +8,7 @@ import tech.konnek.fastcrap.modules.reports.ReportsFactory;
 import tech.konnek.fastcrap.modules.scoring.ClassFilter;
 import tech.konnek.fastcrap.modules.scoring.CoverageKind;
 import tech.konnek.fastcrap.modules.scoring.InvalidInput;
+import tech.konnek.fastcrap.modules.scoring.IstanbulProject;
 import tech.konnek.fastcrap.modules.scoring.PhpProject;
 import tech.konnek.fastcrap.modules.scoring.ScoringFactory;
 import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
@@ -411,6 +412,64 @@ class CommandRunTest {
     }
 
     @Test
+    void end_to_end_one_javascript_function_exits_zero(@TempDir Path dir) throws Exception {
+        final Path report = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.THIN_COVERAGE).writeReport();
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",
+                dir.resolve("x.html").toString());
+
+        assertEquals(0, exit);
+        assertTrue(text(out).contains("Scored 1 methods: 0 above the threshold (0.0%), highest 1.0, CRAP load 0.0"));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void end_to_end_the_javascript_fixture_exits_one_with_the_summary_on_the_output_stream(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+
+        final int exit = runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "5",
+                "--html", dir.resolve("x.html").toString());
+
+        assertEquals(1, exit);
+        assertTrue(text(out).contains("Scored 9 methods: 1 above the threshold (11.1%), highest 12.0, CRAP load 3.6"));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void end_to_end_the_xml_file_splits_a_javascript_row_into_its_file_and_class(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+        final Path xml = dir.resolve("r.xml");
+
+        runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "5", "--html",
+                dir.resolve("x.html").toString(), "--xml", xml.toString());
+
+        final String written = Files.readString(xml, StandardCharsets.UTF_8);
+        assertTrue(written.contains("<package>" + dir + "/src/cart.js</package>"));
+        assertTrue(written.contains("<className>Cart</className>"));
+        assertTrue(written.contains("<classDirectory>" + project.report() + "</classDirectory>"));
+    }
+
+    @Test
+    void end_to_end_a_malformed_istanbul_report_exits_two_and_writes_no_html(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE);
+        final Path report = project.writeReport("{\"" + dir + "/src/one.js\":{\"statementMap\":{\"0\":{\"start\":"
+                + "{\"line\":1,\"column\":17}}},\"s\":{\"0\":\"x\"}}}");
+        final Path html = dir.resolve("x.html");
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "5", "--html",
+                html.toString());
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: cannot read " + report + " (s 0 is not a whole number of at least 0)\n",
+                text(err));
+        assertEquals("", text(out));
+        assertFalse(Files.exists(html));
+    }
+
+    @Test
     void end_to_end_the_php_fixture_prints_the_mock_up_with_the_warning_on_the_error_stream(@TempDir Path dir)
             throws Exception {
         final PhpProject project = PhpProject.fixtureIn(dir);
@@ -515,7 +574,8 @@ class CommandRunTest {
                    fast-crap --coverage-report <file> --threshold <number>
               --classes <dir or jar>    compiled classes to score; repeatable
               --exec <file>             JaCoCo coverage file; repeatable, merged
-              --coverage-report <file>  coverage report of a PHP project (Clover XML); repeatable, counts added up
+              --coverage-report <file>  Clover XML, Cobertura XML or Istanbul JSON coverage report; \
+            repeatable, counts added up
               --threshold <number>      CRAP score above which a method fails; required, above 0
               --html <file>             HTML report path; default target/reports/fast-crap/index.html
               --json <file>             JSON report path; not written unless named

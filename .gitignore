@@ -9,3 +9,5 @@ __pycache__/
 .claude/metrics/
 wiki/plans/
 wiki/open-topics/
+fast-crap-cli/src/test/resources/javascript/node_modules/
+fast-crap-cli/src/test/resources/javascript/coverage/

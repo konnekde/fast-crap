@@ -93,6 +93,11 @@
         <version>${jacoco.version}</version>
       </dependency>
       <dependency>
+        <groupId>org.jacoco</groupId>
+        <artifactId>org.jacoco.agent</artifactId>
+        <version>${jacoco.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.junit</groupId>
         <artifactId>junit-bom</artifactId>
         <version>${junit.version}</version>
@@ -103,6 +108,11 @@
         <groupId>com.tngtech.archunit</groupId>
         <artifactId>archunit-junit5</artifactId>
         <version>${archunit.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-core</artifactId>
+        <version>${jackson.version}</version>
       </dependency>
       <dependency>
         <groupId>com.fasterxml.jackson.core</groupId>
@@ -191,6 +201,8 @@
             <excludes>
               <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer*</exclude>
               <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser*</exclude>
             </excludes>
           </configuration>
         </plugin>
@@ -230,6 +242,8 @@
                 <excludes>
                   <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpLexer*</exclude>
                   <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParser*</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptLexer*</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParser*</exclude>
                 </excludes>
                 <rules>
                   <rule>
@@ -261,7 +275,7 @@
             <includeTestSourceDirectory>true</includeTestSourceDirectory>
             <consoleOutput>true</consoleOutput>
             <violationSeverity>warning</violationSeverity>
-            <excludes>**/scoring/internal/php/PhpLexer*.java,**/scoring/internal/php/PhpParser*.java</excludes>
+            <excludes>**/scoring/internal/php/PhpLexer*.java,**/scoring/internal/php/PhpParser*.java,**/scoring/internal/javascript/JavaScriptLexer*.java,**/scoring/internal/javascript/JavaScriptParser*.java</excludes>
           </configuration>
           <executions>
             <execution>
@@ -291,6 +305,8 @@
             <excludes>
               <exclude>**/scoring/internal/php/PhpLexer*.java</exclude>
               <exclude>**/scoring/internal/php/PhpParser*.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptLexer*.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParser*.java</exclude>
             </excludes>
           </configuration>
           <executions>
@@ -444,6 +460,8 @@
               <excludedClasses>
                 <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer*</param>
                 <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser*</param>
               </excludedClasses>
               <excludedTestClasses>
                 <param>*IT</param>

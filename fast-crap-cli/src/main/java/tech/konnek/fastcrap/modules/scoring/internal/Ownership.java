@@ -11,29 +11,40 @@ final class Ownership {
     }
 
     static Map<SourceFunction, FileCoverage> split(List<SourceFunction> functions, FileCoverage file) {
-        final Map<SourceFunction, List<Count>> statements = distributed(functions, file.statements());
-        final Map<SourceFunction, List<Count>> calls = distributed(functions, file.calls());
+        final Map<SourceFunction, List<Count>> statements = distributed(functions, file.statements(), false);
+        final Map<SourceFunction, List<Count>> calls = distributed(functions, file.calls(), true);
         final Map<SourceFunction, FileCoverage> owned = new LinkedHashMap<>();
         functions.forEach(function -> owned.put(function,
                 new FileCoverage(file.file(), statements.get(function), calls.get(function))));
         return owned;
     }
 
-    private static Map<SourceFunction, List<Count>> distributed(List<SourceFunction> functions, List<Count> counts) {
+    private static Map<SourceFunction, List<Count>> distributed(List<SourceFunction> functions, List<Count> counts,
+            boolean atStart) {
         final Map<SourceFunction, List<Count>> byFunction = new LinkedHashMap<>();
         functions.forEach(function -> byFunction.put(function, new ArrayList<>()));
-        counts.forEach(count -> innermost(functions, count.at()).forEach(function ->
+        counts.forEach(count -> innermost(functions, count.at(), atStart).forEach(function ->
                 byFunction.get(function).add(count)));
         return byFunction;
     }
 
-    private static List<SourceFunction> innermost(List<SourceFunction> functions, Position at) {
-        final List<SourceFunction> holders = functions.stream().filter(function -> holds(function, at)).toList();
+    private static List<SourceFunction> innermost(List<SourceFunction> functions, Position at, boolean atStart) {
+        final List<SourceFunction> holders = functions.stream().filter(function -> holds(function, at, atStart))
+                .toList();
         return holders.stream().filter(holder -> holders.stream().noneMatch(other -> nests(other, holder))).toList();
     }
 
-    private static boolean holds(SourceFunction function, Position at) {
+    private static boolean holds(SourceFunction function, Position at, boolean atStart) {
+        return at.column() == 0 ? holdsLine(function, at) : holdsPosition(function, at, atStart);
+    }
+
+    private static boolean holdsLine(SourceFunction function, Position at) {
         return function.start().line() <= at.line() && at.line() <= function.end().line();
+    }
+
+    private static boolean holdsPosition(SourceFunction function, Position at, boolean atStart) {
+        final int fromStart = function.start().compareTo(at);
+        return (atStart ? fromStart <= 0 : fromStart < 0) && at.compareTo(function.end()) <= 0;
     }
 
     private static boolean nests(SourceFunction inner, SourceFunction outer) {

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.method;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.stmt;
@@ -39,6 +40,14 @@ class SourceCrapScoringTest {
     }
 
     @Test
+    void a_method_whose_crap_equals_the_threshold_is_not_above_it(@TempDir Path dir) throws Exception {
+        final ScoringResult result = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).score(1.0);
+
+        assertFalse(ScoreRows.row(result, "App\\A::run").aboveThreshold());
+    }
+
+    @Test
     void the_fixture_end_to_end(@TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.fixtureIn(dir);
         final String broken = dir.toAbsolutePath() + "/src/Broken.php";
@@ -60,13 +69,56 @@ class SourceCrapScoringTest {
     }
 
     @Test
+    void the_javascript_fixture_end_to_end(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(List.of("/src/cart.js#Cart.describe", "/src/cart.js#Cart.total",
+                "/src/cart.js#Cart.total$arrow@14:34", "/src/format.js#formatPrice", "/src/cart.js#Cart.get count",
+                "/src/format.js#clamp", "/src/cart.js#Cart.constructor", "/src/cart.js#Cart.total$arrow@13",
+                "/src/cart.js#Cart.total$arrow@14:67"),
+                result.scores().stream().map(score -> score.id().displayName().substring(dir.toString().length()))
+                        .toList());
+        assertEquals(List.of(3, 3, 3, 2, 1, 1, 1, 1, 1),
+                result.scores().stream().map(MethodScore::complexity).toList());
+        final double[] expected = {12.0, 3.0, 3.0, 2.0 + 4.0 / 27, 2.0, 2.0, 1.0, 1.0, 1.0};
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], result.scores().get(i).crap(), 1e-9);
+        }
+        final Summary summary = result.summary();
+        assertEquals(9, summary.methods());
+        assertEquals(1, summary.aboveThreshold());
+        assertEquals(12.0, summary.highest(), 1e-9);
+        assertEquals(3.6, summary.crapLoad(), 1e-9);
+        assertEquals(100.0 / 9, summary.percentAboveThreshold(), 1e-9);
+        assertEquals(List.of(), result.warnings());
+    }
+
+    @Test
+    void a_javascript_row_has_the_file_and_class_as_its_class_and_the_member_as_its_method(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+        final String cart = dir + "/src/cart.js";
+
+        assertEquals(new MethodId(cart + "#Cart", "total", "", cart + "#Cart.total", cart),
+                ScoreRows.row(result, cart + "#Cart.total").id());
+        assertEquals(new MethodId(cart + "#Cart", "total$arrow@13", "", cart + "#Cart.total$arrow@13", cart),
+                ScoreRows.row(result, cart + "#Cart.total$arrow@13").id());
+        assertEquals(new MethodId(dir + "/src/format.js", "clamp", "", dir + "/src/format.js#clamp",
+                dir + "/src/format.js"),
+                ScoreRows.row(result, dir + "/src/format.js#clamp").id());
+    }
+
+    @Test
     void a_php_row_has_the_namespaced_class_the_method_and_no_descriptor(@TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.fixtureIn(dir);
 
         final MethodId id = ScoreRows.row(project.scoreReports(5.0, project.report()), "App\\Service\\Parser::parse")
                 .id();
 
-        assertEquals(new MethodId("App\\Service\\Parser", "parse", "", "App\\Service\\Parser::parse"), id);
+        assertEquals(new MethodId("App\\Service\\Parser", "parse", "", "App\\Service\\Parser::parse", ""), id);
     }
 
     @Test

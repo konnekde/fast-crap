@@ -1,6 +1,7 @@
 package tech.konnek.fastcrap.modules.scoring.internal.php;
 
 import tech.konnek.fastcrap.modules.scoring.internal.Position;
+import tech.konnek.fastcrap.modules.scoring.internal.SameNameFunctions;
 import tech.konnek.fastcrap.modules.scoring.internal.SourceFunction;
 
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -9,8 +10,6 @@ import org.antlr.v4.runtime.tree.ParseTree;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 final class FunctionCollector extends PhpParserBaseVisitor<Void> {
 
@@ -31,16 +30,7 @@ final class FunctionCollector extends PhpParserBaseVisitor<Void> {
     }
 
     List<SourceFunction> functions() {
-        final Map<String, Long> sharing = found.stream()
-                .collect(Collectors.groupingBy(SourceFunction::displayName, Collectors.counting()));
-        return found.stream().map(function -> sharing.get(function.displayName()) > 1
-                ? withColumn(function) : function).toList();
-    }
-
-    private static SourceFunction withColumn(SourceFunction function) {
-        final String column = ":" + function.start().column();
-        return new SourceFunction(function.container(), function.name() + column,
-                function.displayName() + column, function.start(), function.end(), function.complexity());
+        return SameNameFunctions.apart(found);
     }
 
     @Override
@@ -180,7 +170,7 @@ final class FunctionCollector extends PhpParserBaseVisitor<Void> {
         frame = new Frame(container, name, displayName);
         visit(body);
         found.add(new SourceFunction(container, name, displayName, position(whole.getStart()),
-                position(whole.getStop()), frame.complexity));
+                position(whole.getStop()), frame.complexity, ""));
         frame = outer;
         return null;
     }

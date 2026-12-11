@@ -31,7 +31,7 @@ public final class FixedResult {
 
     public static MethodScore score(String displayName, int complexity, double coverage, double crap,
             boolean aboveThreshold) {
-        return new MethodScore(new MethodId("com.example.X", "m", "()V", displayName), complexity, coverage, crap, 0.0,
-                aboveThreshold);
+        return new MethodScore(new MethodId("com.example.X", "m", "()V", displayName, ""), complexity, coverage, crap,
+                0.0, aboveThreshold);
     }
 }

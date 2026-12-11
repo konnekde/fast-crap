@@ -33,7 +33,8 @@ final class ModuleRulesTest {
 
     private static final Set<String> ENTRY_POINTS = Set.of("FastCrapCommand");
 
-    private static final List<String> GENERATED_BY_ANTLR = List.of("PhpLexer", "PhpParser");
+    private static final List<String> GENERATED_BY_ANTLR = List.of("PhpLexer", "PhpParser", "JavaScriptLexer",
+            "JavaScriptParser");
 
     private static final String PACKAGE_LAYOUT =
             "^" + BASE.replace(".", "\\.") + "\\.modules(\\.(?!internal\\b|plugin\\b)[a-z][a-z0-9]*)+"

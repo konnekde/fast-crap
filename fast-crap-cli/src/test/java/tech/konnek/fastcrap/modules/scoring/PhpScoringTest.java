@@ -88,6 +88,16 @@ class PhpScoringTest {
     }
 
     @Test
+    void a_method_never_called_scores_zero_whatever_its_statements_say(@TempDir Path dir) throws Exception {
+        assertEquals(Map.of("App\\A::run", 0.0), coverages(dir, php(
+                "namespace App;",
+                "class A { function run() {",
+                "    return 1;",
+                "} }"),
+                method(3, "run", 0), stmt(4, 1)));
+    }
+
+    @Test
     void one_method_is_parsed(@TempDir Path dir) throws Exception {
         assertEquals(Map.of("App\\A::run", 1), complexities(dir, PhpProject.THIN_SOURCE));
     }
@@ -270,9 +280,15 @@ class PhpScoringTest {
             "namespace App;",
             "$abcd = ;");
 
+    private static final String BROKEN_BY_THE_LEXER_AT_LINE_3_COLUMN_8 = "<?php\nnamespace App;\n$a = \"x\\";
+
     private static ScoringResult scoreBrokenBesideAGoodFile(Path dir, double threshold) throws Exception {
+        return scoreBesideAGoodFile(dir, BROKEN_AT_LINE_3_COLUMN_9, threshold);
+    }
+
+    private static ScoringResult scoreBesideAGoodFile(Path dir, String broken, double threshold) throws Exception {
         return PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE).clover(PhpProject.THIN_CLOVER.toArray(
-                String[]::new)).file("src/Broken.php", BROKEN_AT_LINE_3_COLUMN_9).clover().score(threshold);
+                String[]::new)).file("src/Broken.php", broken).clover().score(threshold);
     }
 
     @Test
@@ -297,6 +313,14 @@ class PhpScoringTest {
     }
 
     @Test
+    void the_warning_names_the_position_of_a_character_the_lexer_rejects(@TempDir Path dir) throws Exception {
+        assertEquals(List.of("fast-crap: cannot parse " + dir.resolve("src/Broken.php") + ":3:8 ("
+                + "token recognition error at: '\\'"
+                + "); scored as 10 x the threshold -- exclude it with --exclude"),
+                scoreBesideAGoodFile(dir, BROKEN_BY_THE_LEXER_AT_LINE_3_COLUMN_8, 30.0).warnings());
+    }
+
+    @Test
     void a_file_nested_too_deeply_is_one_not_parsed_row_and_no_error_escapes(@TempDir Path dir) throws Exception {
         final String nested = "(".repeat(10_000) + "1" + ")".repeat(10_000);
 
@@ -309,20 +333,40 @@ class PhpScoringTest {
     }
 
     @Test
-    void the_parser_prints_nothing_itself(@TempDir Path dir) throws Exception {
+    void a_file_nested_past_the_guard_but_overflowing_the_parser_is_one_not_parsed_row(@TempDir Path dir)
+            throws Exception {
+        final ScoringResult result = assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                PhpProject.at(dir).file("src/Deep.php", php("$x = " + "!".repeat(100_000) + "a;")).clover()
+                        .score(30.0));
+
+        assertEquals(List.of(dir.resolve("src/Deep.php") + " (not parsed)"),
+                result.scores().stream().map(score -> score.id().displayName()).toList());
+        assertEquals(List.of("fast-crap: cannot parse " + dir.resolve("src/Deep.php") + ":1:1 (nested too deeply); "
+                + "scored as 10 x the threshold -- exclude it with --exclude"), result.warnings());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("brokenSources")
+    void the_parser_prints_nothing_itself(String label, String broken, @TempDir Path dir) throws Exception {
         final PrintStream out = System.out;
         final PrintStream err = System.err;
         final ByteArrayOutputStream printed = new ByteArrayOutputStream();
         System.setOut(new PrintStream(printed, true, StandardCharsets.UTF_8));
         System.setErr(new PrintStream(printed, true, StandardCharsets.UTF_8));
         try {
-            scoreBrokenBesideAGoodFile(dir, 30.0);
+            scoreBesideAGoodFile(dir, broken, 30.0);
         } finally {
             System.setOut(out);
             System.setErr(err);
         }
 
         assertEquals("", printed.toString(StandardCharsets.UTF_8));
+    }
+
+    static Stream<Arguments> brokenSources() {
+        return Stream.of(
+                Arguments.of("a syntax error", BROKEN_AT_LINE_3_COLUMN_9),
+                Arguments.of("a character the lexer rejects", BROKEN_BY_THE_LEXER_AT_LINE_3_COLUMN_8));
     }
 
     @Test

@@ -35,7 +35,7 @@ public final class BytecodeCrapScoring implements CrapScoring {
 
     private static MethodScore score(ClassFile file, MethodNode method, Analysis analysis, ScoringRequest request) {
         final MethodId id = new MethodId(file.name(), method.name, method.desc,
-                Names.displayName(file.name(), method.name, method.desc));
+                Names.displayName(file.name(), method.name, method.desc), "");
         final int complexity = Complexity.of(method);
         final double coverage = Coverage.ratio(methodCoverage(analysis, file, method), request.coverage(),
                 analysis.loadedClasses().contains(file.name()));
