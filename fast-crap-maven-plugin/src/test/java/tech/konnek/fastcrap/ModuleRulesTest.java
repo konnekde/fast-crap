@@ -33,6 +33,8 @@ final class ModuleRulesTest {
 
     private static final Set<String> ENTRY_POINTS = Set.of("FastCrapCommand");
 
+    private static final List<String> GENERATED_BY_ANTLR = List.of("PhpLexer", "PhpParser");
+
     private static final String PACKAGE_LAYOUT =
             "^" + BASE.replace(".", "\\.") + "\\.modules(\\.(?!internal\\b|plugin\\b)[a-z][a-z0-9]*)+"
                     + "(\\.internal(\\.[a-z][a-z0-9]*)?|\\.plugin)?$";
@@ -177,6 +179,10 @@ final class ModuleRulesTest {
         return modulePath(javaClass) + ".internal." + segments.get(1);
     }
 
+    private static boolean generatedByAntlr(JavaClass javaClass) {
+        return GENERATED_BY_ANTLR.stream().anyMatch(javaClass.getSimpleName()::startsWith);
+    }
+
     private static boolean isFactory(JavaClass javaClass) {
         return javaClass.getSimpleName().endsWith("Factory") || ENTRY_POINTS.contains(javaClass.getSimpleName());
     }
@@ -237,7 +243,7 @@ final class ModuleRulesTest {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
                 if (item.isAnnotation() || item.reflect().isSealed()
-                        || item.isAnnotatedWith(FunctionalInterface.class)) {
+                        || item.isAnnotatedWith(FunctionalInterface.class) || generatedByAntlr(item)) {
                     return;
                 }
                 final long implementations = item.getSubclasses().stream()

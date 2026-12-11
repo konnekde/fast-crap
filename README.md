@@ -132,6 +132,7 @@ Java 21 or newer.
 |---|---|---|
 | `--classes <dir or jar>` | yes | compiled classes to score |
 | `--exec <file>` | yes, merged | a JaCoCo coverage file |
+| `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report, instead of `--classes` and `--exec` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
 | `--threshold <number>` | no | **required**, above 0 -- there is no default |
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
 | `--json <file>` | no | also write the JSON report there |
@@ -427,6 +428,39 @@ coverage 0.
 - **% above threshold** -- methods above the threshold / methods scored * 100 (3 / 412 = 0.7%).
 - **Highest** -- the worst single score.
 
+## PHP, JavaScript and TypeScript
+
+PHP is scored from the Clover XML report PHPUnit writes and the `.php` sources it names; the
+sources are parsed with an ANTLR grammar, so no PHP installation is needed. JavaScript and
+TypeScript follow in later releases.
+
+```text
+phpunit --coverage-clover build/clover.xml
+java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --threshold 30
+```
+
+- `--coverage-report` replaces `--classes` and `--exec`; a run gives either those two or one or
+  more reports, never both. Several reports naming the same file are added up. Each report is
+  read as given (relative to the working directory) and must name the sources by a path that
+  exists on this machine.
+- A file the report does not name is not scored: turn on PHPUnit's "include uncovered files"
+  (the `<source>` list in `phpunit.xml`) so untested files appear in the report and score as
+  uncovered instead of being missing.
+- A source path below the working directory is shown relative to it, any other one absolute,
+  with `/` separators.
+- A file that does not parse is one row `<path> (not parsed)` with a CRAP score of ten times the
+  threshold, plus a warning on the error stream; leave such a file out of the report.
+- Every function with a body is one row: functions, methods, constructors, closures and arrow
+  functions. Rows are named `App\Service\Parser::parse`, `App\format_price`,
+  `App\Service\Parser::mapper$closure@31`, `App\Service\Parser::doubler$arrow@36`.
+- Complexity is 1 for the function plus one for each `if`, `elseif`, `while`, `do-while`, `for`
+  with a condition, `foreach`, `&&` / `and`, `||` / `or`, `?:` (full and short), `??`, `??=`,
+  `?->`, each `case` of a `switch` (labels sharing a body count once) and each `match` arm other
+  than `default`. `catch`, `finally`, `xor` and default parameter values are not counted; a
+  nested function is its own row and does not add to its parent.
+- Coverage is statement coverage: the covered statements of the function over all of them. A
+  function with no statements is 1.0 when it was called, else 0.0.
+
 ## How it works inside
 
 ![How fast-crap scores a build: read classes, read coverage, measure, score, report](docs/images/how-it-works.svg)
@@ -473,3 +507,17 @@ secrets with gitleaks. How the project is planned and built is described in
 ## License
 
 Apache License 2.0.
+
+Third-party code:
+
+- The PHP grammar (`PhpLexer.g4`, `PhpParser.g4`) and `PhpLexerBase.java` come from
+  [antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/php)
+  at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, Copyright (c) 2015-2020 Ivan
+  Kochurkin, Positive Technologies; (c) 2019 Thierry Marianne; (c) 2019-2020 Student Main. The
+  license text stays in the grammar files' headers. Local changes: `namespaceDeclaration` is
+  tried first in `topStatement`; the `?->` operator is a token and a member access;
+  parameter defaults are parsed as expressions (so `new` works in a default, PHP 8.1); an arrow
+  function may be `static` and may declare a return type (`static fn (int $x): int => $x`);
+  `PhpLexerBase` has a `package` line.
+- The ANTLR 4 runtime (BSD 3-Clause), bundled in the `-all` jar under
+  `tech.konnek.fastcrap.shaded.org.antlr`.

@@ -51,6 +51,13 @@ final class Coverage {
         return method.getBranchCounter().getCoveredRatio();
     }
 
+    static double sourceRatio(List<Count> statements, List<Count> calls) {
+        if (statements.isEmpty()) {
+            return allOrNothing(calls.stream().anyMatch(call -> call.hits() > 0));
+        }
+        return (double) statements.stream().filter(statement -> statement.hits() > 0).count() / statements.size();
+    }
+
     private static double allOrNothing(boolean covered) {
         return covered ? 1.0 : 0.0;
     }

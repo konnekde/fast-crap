@@ -1,0 +1,137 @@
+package tech.konnek.fastcrap.modules.scoring;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * A small PHP project in a temporary directory: sources written as given, one hand-written Clover report in
+ * PHPUnit's layout naming them by absolute path, scored through {@code ScoringFactory.sourceScoring()}.
+ */
+public final class PhpProject {
+
+    public static final String THIN_SOURCE = """
+            <?php
+            namespace App;
+            class A {
+                function run() { return 1; }
+            }
+            """;
+
+    public static final List<String> THIN_CLOVER = List.of(stmt(4, 1), method(4, "run", 1));
+
+    private static final List<String> FIXTURE_SOURCES = List.of("src/Service/Parser.php", "src/helpers.php",
+            "src/Broken.php");
+
+    private static final String REPORT_HEAD = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <coverage generated="1700000000"><project timestamp="1700000000">""";
+
+    private static final String REPORT_TAIL = "</project></coverage>";
+
+    private final Path dir;
+
+    private final List<String> files = new ArrayList<>();
+
+    private Path current;
+
+    private PhpProject(Path dir) {
+        this.dir = dir;
+    }
+
+    public static PhpProject at(Path dir) {
+        return new PhpProject(dir);
+    }
+
+    public static PhpProject fixtureIn(Path dir) throws IOException {
+        final PhpProject project = at(dir);
+        for (String path : FIXTURE_SOURCES) {
+            project.file(path, resource("/php/" + path));
+        }
+        project.writeReport(new String(resource("/php/clover.xml.template"), StandardCharsets.UTF_8)
+                .replace("${root}", dir.toAbsolutePath().toString()));
+        return project;
+    }
+
+    private static byte[] resource(String name) throws IOException {
+        try (InputStream stream = PhpProject.class.getResourceAsStream(name)) {
+            return stream.readAllBytes();
+        }
+    }
+
+    public static String stmt(int line, long count) {
+        return "<line num=\"%d\" type=\"stmt\" count=\"%d\"/>".formatted(line, count);
+    }
+
+    public static String method(int line, String name, long count) {
+        return ("<line num=\"%d\" type=\"method\" name=\"%s\" visibility=\"public\" complexity=\"1\" crap=\"1\" "
+                + "count=\"%d\"/>").formatted(line, name, count);
+    }
+
+    public PhpProject file(String path, String source) throws IOException {
+        return file(path, source.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public PhpProject file(String path, byte[] source) throws IOException {
+        current = dir.resolve(path);
+        Files.createDirectories(current.getParent());
+        Files.write(current, source);
+        return this;
+    }
+
+    public PhpProject clover(String... lines) {
+        return cloverNamed(current.toAbsolutePath().toString(), lines);
+    }
+
+    public PhpProject cloverNamed(String name, String... lines) {
+        files.add("<file name=\"%s\">%s</file>".formatted(name, String.join("", lines)));
+        return this;
+    }
+
+    public PhpProject cloverInPackage(String... lines) {
+        files.add("<package name=\"App\"><file name=\"%s\">%s</file></package>".formatted(
+                current.toAbsolutePath(), String.join("", lines)));
+        return this;
+    }
+
+    public Path report() {
+        return dir.resolve("build/clover.xml");
+    }
+
+    public Path writeReportNamed(String name) throws IOException {
+        final Path report = report().resolveSibling(name);
+        Files.createDirectories(report.getParent());
+        Files.writeString(report, document(), StandardCharsets.UTF_8);
+        files.clear();
+        return report;
+    }
+
+    public Path writeReport() throws IOException {
+        return writeReport(document());
+    }
+
+    private String document() {
+        return Stream.concat(Stream.of(REPORT_HEAD), Stream.concat(files.stream(), Stream.of(REPORT_TAIL)))
+                .collect(Collectors.joining());
+    }
+
+    public Path writeReport(String content) throws IOException {
+        Files.createDirectories(report().getParent());
+        return Files.writeString(report(), content, StandardCharsets.UTF_8);
+    }
+
+    public ScoringResult score(double threshold) throws IOException, InvalidInput {
+        return scoreReports(threshold, writeReport());
+    }
+
+    public ScoringResult scoreReports(double threshold, Path... reports) throws InvalidInput {
+        return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), List.of(),
+                threshold, CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
+    }
+}

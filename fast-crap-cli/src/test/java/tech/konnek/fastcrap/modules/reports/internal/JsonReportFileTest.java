@@ -69,7 +69,7 @@ class JsonReportFileTest {
         final Path file = dir.resolve("scores.json");
         final ScoringResult result = new ScoringResult(
                 List.of(FixedResult.score("com.example.A#m(\"q\" \\ \t \u00E4)", 1, 1.0, 1.0, false)),
-                new Summary(1, 0, 1.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION));
+                new Summary(1, 0, 1.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of());
 
         reports.write(result, new ReportFiles("shop", List.of(),
                 Optional.empty(), Optional.of(file), Optional.empty()));

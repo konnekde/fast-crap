@@ -30,7 +30,7 @@ class ConsoleSummaryTest {
     @Test
     void nothing_above_the_threshold_ends_in_ok() {
         final ScoringResult result = new ScoringResult(List.of(),
-                new Summary(412, 0, 24.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION));
+                new Summary(412, 0, 24.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of());
 
         assertEquals(List.of(
                 "fast-crap dev -- coverage: instruction, threshold: 30.0",
@@ -77,7 +77,7 @@ class ConsoleSummaryTest {
     @Test
     void report_only_with_nothing_above_the_threshold_still_ends_in_ok() {
         final ScoringResult result = new ScoringResult(List.of(),
-                new Summary(412, 0, 24.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION));
+                new Summary(412, 0, 24.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of());
 
         assertEquals("OK: no method above the threshold 30.0",
                 reports.consoleLines(result, NO_FILES, RunMode.REPORT_ONLY).get(2));
@@ -108,7 +108,7 @@ class ConsoleSummaryTest {
     @Test
     void the_html_file_is_named_before_the_ok_line() {
         final ScoringResult result = new ScoringResult(List.of(),
-                new Summary(412, 0, 24.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION));
+                new Summary(412, 0, 24.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of());
 
         assertEquals(List.of(
                 "fast-crap dev -- coverage: instruction, threshold: 30.0",
@@ -131,7 +131,7 @@ class ConsoleSummaryTest {
             String shown) {
         final ScoringResult result = new ScoringResult(
                 List.of(FixedResult.score("com.example.X#m" + (char) character + "x()", 3, 0.0, 12.0, true)),
-                new Summary(1, 1, 12.0, 12.0, 100.0, 6.0, CoverageKind.INSTRUCTION));
+                new Summary(1, 1, 12.0, 12.0, 100.0, 6.0, CoverageKind.INSTRUCTION), List.of());
 
         assertEquals("   12.0    3      0.0%  com.example.X#m" + shown + "x()",
                 released.consoleLines(result, NO_FILES, RunMode.GATE).get(4));

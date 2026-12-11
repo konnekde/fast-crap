@@ -8,9 +8,11 @@ import tech.konnek.fastcrap.modules.reports.ReportsFactory;
 import tech.konnek.fastcrap.modules.scoring.ClassFilter;
 import tech.konnek.fastcrap.modules.scoring.CoverageKind;
 import tech.konnek.fastcrap.modules.scoring.InvalidInput;
+import tech.konnek.fastcrap.modules.scoring.PhpProject;
 import tech.konnek.fastcrap.modules.scoring.ScoringFactory;
 import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
 import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.SourceScoringRequest;
 import tech.konnek.fastcrap.modules.scoring.Summary;
 
 import org.junit.jupiter.api.Test;
@@ -52,18 +54,29 @@ class CommandRunTest {
     private int runWithRealFactories(String... args) {
         return CommandRun.run(args, new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), ScoringFactory.scoring(),
-                ReportsFactory.reports("dev", Clock.systemUTC()));
+                ScoringFactory.sourceScoring(), ReportsFactory.reports("dev", Clock.systemUTC()));
     }
 
     private final InMemoryReports reports = new InMemoryReports(List.of("line one", "line two"));
 
+    private final InMemorySourceScoring sources = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
     private int run(InMemoryCrapScoring scoring, String... args) {
+        return run(scoring, sources, args);
+    }
+
+    private int run(InMemorySourceScoring sourceScoring, String... args) {
+        return run(new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0)), sourceScoring, args);
+    }
+
+    private int run(InMemoryCrapScoring scoring, InMemorySourceScoring sourceScoring, String... args) {
         return CommandRun.run(args, new PrintStream(out, true, StandardCharsets.UTF_8),
-                new PrintStream(err, true, StandardCharsets.UTF_8), scoring, reports);
+                new PrintStream(err, true, StandardCharsets.UTF_8), scoring, sourceScoring, reports);
     }
 
     private static ScoringResult resultWithMethodsAboveTheThreshold(int above) {
-        return new ScoringResult(List.of(), new Summary(10, above, 0.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION));
+        return new ScoringResult(List.of(), new Summary(10, above, 0.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION),
+                List.of());
     }
 
     @Test
@@ -72,6 +85,126 @@ class CommandRunTest {
 
         assertEquals(0, exit);
         assertEquals("line one%nline two%n".formatted(), out.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void a_coverage_report_reaches_the_source_scoring() {
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(1));
+
+        final int exit = run(scoring, "--coverage-report", "r.xml", "--threshold", "30");
+
+        assertEquals(1, exit);
+        assertEquals(List.of(List.of(Path.of("r.xml"))),
+                scoring.requests().stream().map(SourceScoringRequest::coverageReports).toList());
+        assertEquals(List.of(30.0), scoring.requests().stream().map(SourceScoringRequest::threshold).toList());
+        assertEquals("line one%nline two%n".formatted(), out.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void every_coverage_report_reaches_the_source_scoring_in_order() {
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        run(scoring, "--coverage-report", "b.xml", "--coverage-report", "a.xml", "--threshold", "30");
+
+        assertEquals(List.of(List.of(Path.of("b.xml"), Path.of("a.xml"))),
+                scoring.requests().stream().map(SourceScoringRequest::coverageReports).toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("mixedTargets")
+    void a_coverage_report_mixed_with_classes_or_exec_is_refused_with_the_message_only(String label,
+            String[] flags) {
+        final InMemoryCrapScoring bytecode = new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0));
+        final InMemorySourceScoring source = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        final int exit = run(bytecode, source, flags);
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: --coverage-report cannot be combined with --classes or --exec; run fast-crap once "
+                + "per target, each with its own --threshold\n", text(err));
+        assertEquals("", text(out));
+        assertEquals(List.of(), bytecode.requests());
+        assertEquals(List.of(), source.requests());
+        assertEquals(List.of(), reports.written());
+    }
+
+    static Stream<Arguments> mixedTargets() {
+        return Stream.of(
+                Arguments.of("with --classes", new String[] {"--coverage-report", "r.xml", "--classes", "c",
+                    "--threshold", "30"}),
+                Arguments.of("with --exec", new String[] {"--coverage-report", "r.xml", "--exec", "e", "--threshold",
+                    "30"}),
+                Arguments.of("with both", new String[] {"--coverage-report", "r.xml", "--classes", "c", "--exec", "e",
+                    "--threshold", "30"}));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("coverageFlags")
+    void the_coverage_kind_reaches_the_source_scoring_in_the_request(String label, String[] flags,
+            CoverageKind expected) {
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        run(scoring, Stream.concat(Stream.of("--coverage-report", "r.xml", "--threshold", "30"), Stream.of(flags))
+                .toArray(String[]::new));
+
+        assertEquals(List.of(expected), scoring.requests().stream().map(SourceScoringRequest::coverage).toList());
+    }
+
+    @Test
+    void a_report_run_without_a_threshold_is_refused_with_an_example() {
+        final int exit = run(sources, "--coverage-report", "r.xml");
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: --threshold is required, e.g. --threshold 30 (crap4j's classic value)\n", text(err));
+        assertEquals(List.of(), sources.requests());
+    }
+
+    @Test
+    void a_report_run_with_a_threshold_of_zero_is_refused() {
+        final int exit = run(sources, "--coverage-report", "r.xml", "--threshold", "0");
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: --threshold must be a number above 0, got '0'\n", text(err));
+        assertEquals(List.of(), sources.requests());
+    }
+
+    private static ScoringResult resultWithTwoWarnings() {
+        return new ScoringResult(List.of(), new Summary(10, 1, 0.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION),
+                List.of("fast-crap: first warning", "fast-crap: second warning"));
+    }
+
+    @Test
+    void warnings_are_printed_before_the_header_one_per_line() {
+        final ByteArrayOutputStream shared = new ByteArrayOutputStream();
+        final PrintStream stream = new PrintStream(shared, true, StandardCharsets.UTF_8);
+
+        CommandRun.run(new String[] {"--coverage-report", "r.xml", "--threshold", "30"}, stream, stream,
+                new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0)),
+                new InMemorySourceScoring(resultWithTwoWarnings()), reports);
+
+        assertEquals("fast-crap: first warning\nfast-crap: second warning\nline one\nline two\n", text(shared));
+    }
+
+    @Test
+    void warnings_do_not_change_the_exit_code() {
+        assertEquals(1, run(new InMemorySourceScoring(resultWithTwoWarnings()), "--coverage-report", "r.xml",
+                "--threshold", "30"));
+        assertEquals(0, run(new InMemorySourceScoring(new ScoringResult(List.of(),
+                new Summary(10, 0, 0.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of("fast-crap: warning"))),
+                "--coverage-report", "r.xml", "--threshold", "30"));
+    }
+
+    @Test
+    void the_warnings_of_a_refused_run_come_before_its_message() {
+        final InMemorySourceScoring refusing = new InMemorySourceScoring(() -> {
+            throw new InvalidInput("fast-crap: no functions to score in r.xml", List.of("fast-crap: a warning"));
+        });
+
+        final int exit = run(refusing, "--coverage-report", "r.xml", "--threshold", "30");
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: a warning\nfast-crap: no functions to score in r.xml\n", text(err));
+        assertEquals("", text(out));
     }
 
     @Test
@@ -146,7 +279,7 @@ class CommandRunTest {
 
         final int exit = CommandRun.run(ARGS, new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8),
-                new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0)), failing);
+                new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0)), sources, failing);
 
         assertEquals(2, exit);
         assertEquals("line one\nline two\n", text(out));
@@ -265,6 +398,88 @@ class CommandRunTest {
     }
 
     @Test
+    void end_to_end_one_php_method_exits_zero(@TempDir Path dir) throws Exception {
+        final Path report = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).writeReport();
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",
+                dir.resolve("x.html").toString());
+
+        assertEquals(0, exit);
+        assertTrue(text(out).contains("Scored 1 methods: 0 above the threshold (0.0%), highest 1.0, CRAP load 0.0"));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void end_to_end_the_php_fixture_prints_the_mock_up_with_the_warning_on_the_error_stream(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.fixtureIn(dir);
+        final Path html = dir.resolve("x.html");
+        final String broken = dir.toAbsolutePath() + "/src/Broken.php";
+
+        final int exit = runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "5",
+                "--html", html.toString());
+
+        assertEquals(1, exit);
+        assertEquals("""
+                fast-crap dev -- coverage: instruction, threshold: 5.0
+                Scored 8 methods: 3 above the threshold (37.5%%), highest 50.0, CRAP load 15.2
+
+                   CRAP   CC  COVERAGE  METHOD
+                   50.0    0      0.0%%  %1$s (not parsed)
+                    6.0    4     50.0%%  App\\Service\\Parser::parse
+                    6.0    2      0.0%%  App\\format_price
+
+                HTML report: %2$s
+                FAILED: 3 methods above the threshold 5.0
+                """.formatted(broken, html), text(out));
+        assertEquals("fast-crap: cannot parse " + broken + ":2:9 (no viable alternative at input '$abcd = ;'); "
+                + "scored as 10 x the threshold -- exclude it with --exclude\n", text(err));
+    }
+
+    @Test
+    void end_to_end_the_xml_file_splits_a_php_class_into_its_namespace_and_name(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.fixtureIn(dir);
+        final Path xml = dir.resolve("r.xml");
+
+        runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "5", "--html",
+                dir.resolve("x.html").toString(), "--xml", xml.toString());
+
+        final String written = Files.readString(xml, StandardCharsets.UTF_8);
+        assertTrue(written.contains("<package>App\\Service</package>"));
+        assertTrue(written.contains("<className>Parser</className>"));
+        assertTrue(written.contains("<classDirectory>" + project.report() + "</classDirectory>"));
+    }
+
+    @Test
+    void end_to_end_the_json_file_gives_a_php_row_no_descriptor(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.fixtureIn(dir);
+        final Path json = dir.resolve("s.json");
+
+        runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "5", "--html",
+                dir.resolve("x.html").toString(), "--json", json.toString());
+
+        final String written = Files.readString(json, StandardCharsets.UTF_8);
+        assertTrue(written.contains("\"display_name\": \"App\\\\Service\\\\Parser::parse\""));
+        assertTrue(written.contains("\"descriptor\": \"\""));
+    }
+
+    @Test
+    void end_to_end_a_missing_coverage_report_exits_two_with_nothing_on_the_output_stream(@TempDir Path dir) {
+        final Path missing = dir.resolve("build/clover.xml");
+        final Path html = dir.resolve("x.html");
+
+        final int exit = runWithRealFactories("--coverage-report", missing.toString(), "--threshold", "30", "--html",
+                html.toString());
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: cannot read " + missing + " (" + missing + ")\n", text(err));
+        assertEquals("", text(out));
+        assertFalse(Files.exists(html));
+    }
+
+    @Test
     void a_method_above_the_threshold_exits_one_and_prints_the_console_lines() {
         final int exit = run(resultWithMethodsAboveTheThreshold(1), ARGS);
 
@@ -297,16 +512,18 @@ class CommandRunTest {
 
     private static final String USAGE = """
             Usage: fast-crap --classes <dir or jar> --exec <file> --threshold <number>
-              --classes <dir or jar>  compiled classes to score; repeatable
-              --exec <file>           JaCoCo coverage file; repeatable, merged
-              --threshold <number>    CRAP score above which a method fails; required, above 0
-              --html <file>           HTML report path; default target/reports/fast-crap/index.html
-              --json <file>           JSON report path; not written unless named
-              --xml <file>            crap4j XML report path; not written unless named
-              --include <glob>        score only classes matching the glob; repeatable
-              --exclude <glob>        leave classes matching the glob out; repeatable, wins over --include
-              --coverage <kind>       instruction, line or branch; default instruction
-              --help                  print this text
+                   fast-crap --coverage-report <file> --threshold <number>
+              --classes <dir or jar>    compiled classes to score; repeatable
+              --exec <file>             JaCoCo coverage file; repeatable, merged
+              --coverage-report <file>  coverage report of a PHP project (Clover XML); repeatable, counts added up
+              --threshold <number>      CRAP score above which a method fails; required, above 0
+              --html <file>             HTML report path; default target/reports/fast-crap/index.html
+              --json <file>             JSON report path; not written unless named
+              --xml <file>              crap4j XML report path; not written unless named
+              --include <glob>          score only classes matching the glob; repeatable
+              --exclude <glob>          leave classes matching the glob out; repeatable, wins over --include
+              --coverage <kind>         instruction, line or branch; default instruction
+              --help                    print this text
             Exit codes: 0 nothing above the threshold, 1 at least one above, 2 wrong input
             """;
 
@@ -346,6 +563,10 @@ class CommandRunTest {
     static Stream<Arguments> argumentsThatNeedUsage() {
         return Stream.of(
                 Arguments.of("an unknown flag", "", new String[] {"--bogus"}),
+                Arguments.of("neither --coverage-report nor --classes and --exec", "",
+                        new String[] {"--threshold", "30"}),
+                Arguments.of("--coverage-report without a value", "fast-crap: --coverage-report needs a value\n",
+                        new String[] {"--threshold", "30", "--coverage-report"}),
                 Arguments.of("--classes missing", "", new String[] {"--exec", "e", "--threshold", "30"}),
                 Arguments.of("--exec missing", "", new String[] {"--classes", "c", "--threshold", "30"}),
                 Arguments.of("--threshold twice", "fast-crap: --threshold given twice\n",

@@ -50,7 +50,7 @@ class Crap4jXmlReportFileTest {
             score("com.example.Invoice", "total", "()D", "total()", 6, 0.1, 32.2, 5.6),
             score("com.example.Invoice", "id", "()I", "id()", 2, 1.0, 2.0, 0.0),
             score("com.example.Order", "<init>", "(Lcom/example/Cart;)V", "<init>(Cart)", 1, 1.0, 1.0, 0.0)),
-            new Summary(5, 3, 156.04, 24.55, 60.0, 30.0, CoverageKind.INSTRUCTION));
+            new Summary(5, 3, 156.04, 24.55, 60.0, 30.0, CoverageKind.INSTRUCTION), List.of());
 
     private static final List<String> LEFT_OUT = List.of("/crap_result/testClassDirectories",
             "/crap_result/sourceDirectories", "/crap_result/libClasspaths", "/crap_result/stats/global",

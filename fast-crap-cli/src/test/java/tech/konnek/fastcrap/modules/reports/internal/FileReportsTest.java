@@ -126,7 +126,7 @@ class FileReportsTest {
         final String name = "m" + (char) character + "x";
         final MethodId id = new MethodId("com.example.X", name, "()V", "com.example.X#" + name + "()");
         final ScoringResult result = new ScoringResult(List.of(new MethodScore(id, 3, 0.0, 12.0, 6.0, true)),
-                new Summary(1, 1, 12.0, 6.0, 100.0, 6.0, CoverageKind.INSTRUCTION));
+                new Summary(1, 1, 12.0, 6.0, 100.0, 6.0, CoverageKind.INSTRUCTION), List.of());
         final ReportFiles files = new ReportFiles("shop", List.of(), Optional.of(dir.resolve("index.html")),
                 Optional.of(dir.resolve("scores.json")), Optional.of(dir.resolve("report.xml")));
 

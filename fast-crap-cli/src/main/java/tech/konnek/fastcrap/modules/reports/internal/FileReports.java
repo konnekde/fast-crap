@@ -52,7 +52,8 @@ public final class FileReports implements Reports {
     }
 
     private static ScoringResult writable(ScoringResult result) {
-        return new ScoringResult(result.scores().stream().map(FileReports::writable).toList(), result.summary());
+        return new ScoringResult(result.scores().stream().map(FileReports::writable).toList(), result.summary(),
+                result.warnings());
     }
 
     private static MethodScore writable(MethodScore score) {

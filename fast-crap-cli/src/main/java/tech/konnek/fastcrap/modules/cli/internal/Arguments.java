@@ -5,6 +5,7 @@ import tech.konnek.fastcrap.modules.scoring.ClassFilter;
 import tech.konnek.fastcrap.modules.scoring.CoverageKind;
 import tech.konnek.fastcrap.modules.scoring.InvalidInput;
 import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
+import tech.konnek.fastcrap.modules.scoring.SourceScoringRequest;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,9 +17,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-record Arguments(ScoringRequest request, ReportFiles files) {
+record Arguments(ScoringTarget target, ReportFiles files) {
 
     private static final String CLASSES = "--classes";
+
+    private static final String COVERAGE_REPORT = "--coverage-report";
 
     private static final String EXEC = "--exec";
 
@@ -39,22 +42,38 @@ record Arguments(ScoringRequest request, ReportFiles files) {
     private static final String COVERAGE = "--coverage";
 
     private static final Set<String> FLAGS_WITH_A_VALUE =
-            Set.of(CLASSES, EXEC, THRESHOLD, HTML, JSON, XML, INCLUDE, EXCLUDE, COVERAGE);
+            Set.of(CLASSES, EXEC, COVERAGE_REPORT, THRESHOLD, HTML, JSON, XML, INCLUDE, EXCLUDE, COVERAGE);
 
-    private static final Set<String> REPEATABLE = Set.of(CLASSES, EXEC, INCLUDE, EXCLUDE);
+    private static final Set<String> REPEATABLE = Set.of(CLASSES, EXEC, COVERAGE_REPORT, INCLUDE, EXCLUDE);
 
     static Arguments parse(String... args) throws UsageException, InvalidInput {
         final Map<String, List<String>> given = valuesByFlag(args);
         final List<Path> classes = paths(given, CLASSES);
         final List<Path> execs = paths(given, EXEC);
-        if (classes.isEmpty() || execs.isEmpty()) {
-            throw new UsageException();
-        }
-        final ScoringRequest request = new ScoringRequest(classes, execs, threshold(given), coverage(given),
-                new ClassFilter(all(given, INCLUDE), all(given, EXCLUDE)));
+        final List<Path> reports = paths(given, COVERAGE_REPORT);
+        checkTarget(classes, execs, reports);
+        final double threshold = threshold(given);
+        final CoverageKind coverage = coverage(given);
+        final ClassFilter filter = new ClassFilter(all(given, INCLUDE), all(given, EXCLUDE));
         final Path html = first(given, HTML).map(Path::of).orElse(DEFAULT_HTML);
-        return new Arguments(request, new ReportFiles(workingDirectoryName(), classes, Optional.of(html),
-                first(given, JSON).map(Path::of), first(given, XML).map(Path::of)));
+        final ScoringTarget target = reports.isEmpty()
+                ? new ScoringTarget.FromBytecode(new ScoringRequest(classes, execs, threshold, coverage, filter))
+                : new ScoringTarget.FromReports(
+                        new SourceScoringRequest(reports, List.of(), threshold, coverage, filter));
+        return new Arguments(target, new ReportFiles(workingDirectoryName(), reports.isEmpty() ? classes : reports,
+                Optional.of(html), first(given, JSON).map(Path::of), first(given, XML).map(Path::of)));
+    }
+
+    private static void checkTarget(List<Path> classes, List<Path> execs, List<Path> reports)
+            throws UsageException, InvalidInput {
+        if (reports.isEmpty()) {
+            if (classes.isEmpty() || execs.isEmpty()) {
+                throw new UsageException();
+            }
+        } else if (!classes.isEmpty() || !execs.isEmpty()) {
+            throw new InvalidInput("fast-crap: --coverage-report cannot be combined with --classes or --exec; run "
+                    + "fast-crap once per target, each with its own --threshold");
+        }
     }
 
     private static Map<String, List<String>> valuesByFlag(String... args) throws UsageException {

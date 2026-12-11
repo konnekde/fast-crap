@@ -117,8 +117,9 @@ public final class Crap4jXmlReportFile implements ReportFile {
         final String className = score.id().className();
         final String displayName = score.id().displayName();
         xml.open("method");
-        xml.leaf("package", className.substring(0, Math.max(className.lastIndexOf('.'), 0)));
-        xml.leaf("className", className.substring(className.lastIndexOf('.') + 1));
+        final int split = className.indexOf('\\') >= 0 ? className.lastIndexOf('\\') : className.lastIndexOf('.');
+        xml.leaf("package", className.substring(0, Math.max(split, 0)));
+        xml.leaf("className", className.substring(split + 1));
         xml.leaf("methodName", score.id().methodName());
         xml.leaf("methodSignature", score.id().descriptor());
         xml.leaf("fullMethod", displayName.substring(displayName.indexOf('#') + 1));

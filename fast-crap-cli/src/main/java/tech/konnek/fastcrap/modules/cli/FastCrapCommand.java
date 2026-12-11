@@ -17,6 +17,6 @@ public final class FastCrapCommand {
         final String implemented = FastCrapCommand.class.getPackage().getImplementationVersion();
         final String version = implemented == null ? DEVELOPMENT_VERSION : implemented;
         System.exit(CommandRun.run(args, System.out, System.err, ScoringFactory.scoring(),
-                ReportsFactory.reports(version, Clock.systemUTC())));
+                ScoringFactory.sourceScoring(), ReportsFactory.reports(version, Clock.systemUTC())));
     }
 }
