@@ -70,12 +70,26 @@
 
 ### The pre-commit hook
 
-- `.githooks/pre-commit` runs `scripts/check-wiki-docs.py` when files under `wiki/` are staged. It is
-  versioned, so activate it once per clone:
+- `.githooks/pre-commit` runs each check only when files it covers are staged. It is versioned, so
+  activate it once per clone:
 
   ```text
   git config core.hooksPath .githooks
   ```
+
+  | Staged | Runs | Tool, pinned to one exact version |
+  |---|---|---|
+  | `wiki/` | `python3 scripts/check-wiki-docs.py` (the plan files) | the script |
+  | a `pom.xml` | `mvn -B -q -ntp validate` (`banDynamicVersions` and `requirePluginVersions` in every module) | `maven-enforcer-plugin`, pinned in the root `pom.xml`; `mvn verify` and CI run it too |
+  | a `package.json` | `npx --yes syncpack@<version> lint` (exact npm versions, no range; config `.syncpackrc.json`) | `syncpack`, version in the hook |
+  | a file under `.github/workflows/` | `zizmor --offline --no-progress .github/workflows/` (every `uses:` pinned to a full commit SHA; only the `unpinned-uses` audit is on, config `.github/zizmor.yml`), then `python3 scripts/check-pinned-versions.py` (`java-version`, `node-version`, `python-version` must be one exact version) | `zizmor`, version in the hook |
+
+- A missing tool fails the hook with a one-line install hint; it never skips silently. `zizmor` is
+  installed once per machine (`pipx install zizmor==<version>`); `mvn` and `npx` come with Maven and
+  Node.js. The hook checks the working tree, not the staged blobs.
+- The pins are one rule, **Pin every dependency to one exact version** in `CLAUDE.md`. The tools do not
+  see a version range on a Maven plugin or inside a plugin's own `<dependencies>`, or `3.x` and git URLs
+  in a `package.json`; review those by hand.
 
 - `.githooks/commit-msg` deletes AI co-author attribution from every commit message
   (`Co-Authored-By: Claude...`/`...Anthropic`, "Generated with [Claude Code]", `Claude-Session:`).
@@ -83,7 +97,8 @@
 - **Caveat:** `core.hooksPath` replaces any hooks directory configured elsewhere, so a global hook
   stops running in this checkout once the local path is set; `.githooks/commit-msg` covers the
   attribution rule for that case. CI runs the plan check too.
-- Bypass only with `SKIP=docs git commit ...`, and only with the user's say-so.
+- Bypass only with `SKIP=docs git commit ...` (the plan lint) or `SKIP=pins git commit ...` (all the
+  pinned-version checks), and only with the user's say-so.
 
 ## Bash
 

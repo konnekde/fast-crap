@@ -44,7 +44,7 @@ jobs:
         if: hashFiles('pom.xml') != ''
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21.0.13+2'
           cache: maven
 
       - name: Build and test
@@ -79,7 +79,7 @@ jobs:
         if: hashFiles('pom.xml') != ''
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21.0.13+2'
           cache: maven
 
       - name: Build and test
@@ -126,7 +126,7 @@ jobs:
         if: steps.version.outputs.skip != 'true'
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21.0.13+2'
           cache: maven
           server-id: central
           server-username-env-var: CENTRAL_USERNAME
