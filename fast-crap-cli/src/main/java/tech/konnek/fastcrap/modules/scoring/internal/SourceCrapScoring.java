@@ -87,10 +87,19 @@ public final class SourceCrapScoring implements SourceScoring {
         try {
             return scored(lister.functions(shown, text(file.file(), report, shown)), file, threshold);
         } catch (UnparseableSource e) {
-            warnings.add(("fast-crap: cannot parse %s:%d:%d (%s); scored as 10 x the threshold -- "
-                    + "exclude it with --exclude").formatted(shown, e.at().line(), e.at().column(), e.getMessage()));
-            return List.of(notParsed(shown, threshold));
+            return unparsed(shown, e.at(), e.getMessage(), threshold, warnings);
+        } catch (ParseInterrupted e) {
+            throw e;
+        } catch (RuntimeException e) {
+            return unparsed(shown, new Position(1, 1), "internal error: " + e, threshold, warnings);
         }
+    }
+
+    private static List<MethodScore> unparsed(String shown, Position at, String reason, double threshold,
+            List<String> warnings) {
+        warnings.add(("fast-crap: cannot parse %s:%d:%d (%s); scored as 10 x the threshold -- "
+                + "exclude it with --exclude").formatted(shown, at.line(), at.column(), reason));
+        return List.of(notParsed(shown, threshold));
     }
 
     private static String shown(Path file) {

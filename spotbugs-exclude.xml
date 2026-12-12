@@ -3,9 +3,12 @@
                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                 xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/4.10.5/spotbugs/etc/findbugsfilter.xsd">
   <Match>
-    <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.php\.Php(Lexer|Parser).*"/>
+    <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.php\.Php(Lexer|Parser|ParserVisitor|ParserBaseVisitor)(\$.*)?"/>
   </Match>
   <Match>
-    <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.javascript\.JavaScript(Lexer|Parser).*"/>
+    <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.javascript\.JavaScript(Lexer|Parser|ParserVisitor|ParserBaseVisitor)(\$.*)?"/>
+  </Match>
+  <Match>
+    <Class name="~tech\.konnek\.fastcrap\.modules\.scoring\.internal\.typescript\.TypeScript(Lexer|Parser|ParserVisitor|ParserBaseVisitor)(\$.*)?"/>
   </Match>
 </FindBugsFilter>

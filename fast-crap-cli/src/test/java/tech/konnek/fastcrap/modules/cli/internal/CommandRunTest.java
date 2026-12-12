@@ -425,6 +425,19 @@ class CommandRunTest {
     }
 
     @Test
+    void end_to_end_one_typescript_function_exits_zero(@TempDir Path dir) throws Exception {
+        final Path report = IstanbulProject.at(dir).file("src/one.ts", IstanbulProject.THIN_TYPESCRIPT_SOURCE)
+                .istanbul(IstanbulProject.THIN_TYPESCRIPT_COVERAGE).writeReport();
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",
+                dir.resolve("x.html").toString());
+
+        assertEquals(0, exit);
+        assertTrue(text(out).contains("Scored 1 methods: 0 above the threshold (0.0%), highest 1.0, CRAP load 0.0"));
+        assertEquals("", text(err));
+    }
+
+    @Test
     void end_to_end_the_javascript_fixture_exits_one_with_the_summary_on_the_output_stream(@TempDir Path dir)
             throws Exception {
         final IstanbulProject project = IstanbulProject.fixtureIn(dir);

@@ -1,5 +1,7 @@
 package tech.konnek.fastcrap.modules.scoring;
 
+import tech.konnek.fastcrap.modules.scoring.internal.FunctionLister;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -7,6 +9,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +25,14 @@ public final class IstanbulProject {
 
     public static final List<Hit> THIN_COVERAGE = List.of(stmt(1, 17, 1), call(1, 9, 1));
 
+    public static final String THIN_TYPESCRIPT_SOURCE = "function one(): number { return 1; }\n";
+
+    public static final List<Hit> THIN_TYPESCRIPT_COVERAGE = List.of(stmt(1, 25, 1), call(1, 9, 1));
+
     private static final List<String> FIXTURE_SOURCES = List.of("src/cart.js", "src/format.js");
+
+    private static final List<String> TYPESCRIPT_FIXTURE_SOURCES =
+            List.of("src/cart.ts", "src/format.ts", "src/shape.ts");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -51,11 +61,20 @@ public final class IstanbulProject {
     }
 
     public static IstanbulProject fixtureIn(Path dir) throws IOException {
+        return fixtureIn(dir, "javascript", FIXTURE_SOURCES);
+    }
+
+    public static IstanbulProject typescriptFixtureIn(Path dir) throws IOException {
+        return fixtureIn(dir, "typescript", TYPESCRIPT_FIXTURE_SOURCES);
+    }
+
+    private static IstanbulProject fixtureIn(Path dir, String resources, List<String> sources) throws IOException {
         final IstanbulProject project = at(dir);
-        for (String path : FIXTURE_SOURCES) {
-            project.file(path, resource("/javascript/" + path));
+        for (String path : sources) {
+            project.file(path, resource("/" + resources + "/" + path));
         }
-        project.writeReport(new String(resource("/javascript/coverage-final.json.template"), StandardCharsets.UTF_8)
+        project.writeReport(new String(resource("/" + resources + "/coverage-final.json.template"),
+                StandardCharsets.UTF_8)
                 .replace("${root}", dir.toAbsolutePath().toString()));
         return project;
     }
@@ -155,7 +174,22 @@ public final class IstanbulProject {
     }
 
     public ScoringResult scoreReports(double threshold, Path... reports) throws InvalidInput {
-        return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), List.of(),
-                threshold, CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
+        return score(ScoringFactory.sourceScoring(), threshold, reports);
+    }
+
+    public ScoringResult scoreReportsWithin(Duration parseBudget, double threshold, Path... reports)
+            throws InvalidInput {
+        return score(ScoringFactory.sourceScoring(parseBudget), threshold, reports);
+    }
+
+    public ScoringResult scoreReportsThrough(FunctionLister lister, double threshold, Path... reports)
+            throws InvalidInput {
+        return score(ScoringFactory.sourceScoring(lister), threshold, reports);
+    }
+
+    private static ScoringResult score(SourceScoring scoring, double threshold, Path... reports)
+            throws InvalidInput {
+        return scoring.score(new SourceScoringRequest(List.of(reports), List.of(), threshold,
+                CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
     }
 }

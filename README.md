@@ -431,17 +431,17 @@ coverage 0.
 ## PHP, JavaScript and TypeScript
 
 PHP is scored from the Clover XML report PHPUnit writes and the `.php` sources it names;
-JavaScript from the Istanbul `coverage-final.json` and the `.js`, `.mjs` and `.cjs` sources it
-names. The sources are parsed with ANTLR grammars, so neither PHP nor Node is needed to score.
-TypeScript follows in a later release.
+JavaScript and TypeScript from the Istanbul `coverage-final.json` and the `.js`, `.mjs`, `.cjs`
+and `.ts`, `.mts`, `.cts` sources it names. The sources are parsed with ANTLR grammars, so
+neither PHP nor Node is needed to score.
 
 ```text
 phpunit --coverage-clover build/clover.xml
 java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --threshold 30
 ```
 
-Every JavaScript test runner that can write Istanbul's `json` reporter works; the file is
-`coverage-final.json`:
+Every JavaScript or TypeScript test runner that can write Istanbul's `json` reporter works; the
+file is `coverage-final.json`:
 
 ```text
 npx vitest run --coverage --coverage.reporter=json
@@ -507,6 +507,25 @@ JavaScript:
 - The Jackson streaming parser reads the report; it is bundled in the `-all` jar under
   `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
 
+TypeScript (`.ts`, `.mts`, `.cts`) is scored like JavaScript, with the rows, names and complexity
+above, plus:
+
+- A `.d.ts` file has no rows. Overload signatures, abstract methods, interface members and
+  `declare`d functions have no body and add no row; an overloaded function is the one row of its
+  implementation. Type-level syntax (annotations, generics, `as`, `satisfies`, `!`, conditional
+  and mapped types) adds nothing to the complexity and is no function.
+- An arrow function held by a class field is named after the field (`src/cart.ts#Cart.onClick`);
+  a member of a `namespace` is named under it (`src/shop.ts#Shop.Cart.pay`).
+- A decorator's line is not the line of the method it decorates: the row starts at the member.
+- Vitest's `v8` provider remaps the counts to the `.ts` source; keep source-map remapping on. A
+  report that names `dist/*.js` scores the compiled JavaScript, with JavaScript's names.
+- Not parsed (a `(not parsed)` row; leave the file out with `--exclude`): a nested generic closed
+  by `>>=` (`let v: Array<Array<number>>= [];` -- write a space before the `=`), a regular
+  expression after a `)` or `!` (`if (x) /re/.test(y);`, `if (ok) !/re/.test(s);`). `let` is
+  always a keyword, as in strict mode. A `.tsx` file is skipped with a warning.
+- A `[` that starts a line right after an expression (a member index or a new statement) can make
+  parsing slow; a file that takes longer than 10 s is a `(not parsed)` row.
+
 ## How it works inside
 
 ![How fast-crap scores a build: read classes, read coverage, measure, score, report](docs/images/how-it-works.svg)
@@ -571,8 +590,18 @@ Third-party code:
   at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, Copyright (c) 2014 Bart Kiers and
   Alexandre Vitorelli; (c) 2017-2020 Ivan Kochurkin, Positive Technologies; (c) 2018 Juan Alvarez;
   (c) 2019 Student Main. The license text stays in the grammar files' headers. Local changes:
-  `import.meta` is an expression; `&&=` and `||=` are tokens and assignment operators; the two base
-  classes have a `package` line and are otherwise unchanged.
+  `import.meta` is an expression; `&&=` and `||=` are tokens and assignment operators; the predicates
+  of `HashBangLine` and `TemplateCloseBrace` stand after the characters they test, so that ANTLR
+  caches the lexer's start state; the two base classes have a `package` line and are otherwise
+  unchanged.
+- The TypeScript grammar (`TypeScriptLexer.g4`, `TypeScriptParser.g4`) and `TypeScriptLexerBase.java`,
+  `TypeScriptParserBase.java` derive from the JavaScript grammar above
+  ([antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/javascript/javascript)
+  at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, the same copyright lines, kept in
+  the grammar files' headers), with fast-crap's TypeScript type layer added. They inherit the
+  JavaScript patches above; the TypeScript-only lexer changes are that a non-null `!` and a keyword
+  used as a name (`o.of / 2`) end an operand, so the `/` after them is a division, and that `>>` and
+  `>>>` are not tokens, so nested type arguments close one `>` at a time.
 - The Jackson streaming parser (`jackson-core`, Apache License 2.0), bundled in the `-all` jar under
   `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
 - The ANTLR 4 runtime (BSD 3-Clause), bundled in the `-all` jar under

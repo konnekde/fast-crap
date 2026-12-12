@@ -265,10 +265,24 @@
           <artifactId>fast-crap-maven-plugin</artifactId>
           <configuration>
             <excludes>
-              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer*</exclude>
-              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser*</exclude>
-              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer*</exclude>
-              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserBaseVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserBaseVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserBaseVisitor</exclude>
             </excludes>
           </configuration>
         </plugin>
@@ -306,10 +320,24 @@
               </goals>
               <configuration>
                 <excludes>
-                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpLexer*</exclude>
-                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParser*</exclude>
-                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptLexer*</exclude>
-                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParser*</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpLexer.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpLexer$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParser.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParser$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParserVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParserBaseVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptLexer.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptLexer$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParser.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParser$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParserVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParserBaseVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptLexer.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptLexer$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParser.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParser$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParserVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParserBaseVisitor.class</exclude>
                 </excludes>
                 <rules>
                   <rule>
@@ -341,7 +369,7 @@
             <includeTestSourceDirectory>true</includeTestSourceDirectory>
             <consoleOutput>true</consoleOutput>
             <violationSeverity>warning</violationSeverity>
-            <excludes>**/scoring/internal/php/PhpLexer*.java,**/scoring/internal/php/PhpParser*.java,**/scoring/internal/javascript/JavaScriptLexer*.java,**/scoring/internal/javascript/JavaScriptParser*.java</excludes>
+            <excludes>**/scoring/internal/php/PhpLexer.java,**/scoring/internal/php/PhpParser.java,**/scoring/internal/php/PhpParserVisitor.java,**/scoring/internal/php/PhpParserBaseVisitor.java,**/scoring/internal/javascript/JavaScriptLexer.java,**/scoring/internal/javascript/JavaScriptParser.java,**/scoring/internal/javascript/JavaScriptParserVisitor.java,**/scoring/internal/javascript/JavaScriptParserBaseVisitor.java,**/scoring/internal/typescript/TypeScriptLexer.java,**/scoring/internal/typescript/TypeScriptParser.java,**/scoring/internal/typescript/TypeScriptParserVisitor.java,**/scoring/internal/typescript/TypeScriptParserBaseVisitor.java</excludes>
           </configuration>
           <executions>
             <execution>
@@ -369,10 +397,18 @@
             <printFailingErrors>true</printFailingErrors>
             <failOnViolation>true</failOnViolation>
             <excludes>
-              <exclude>**/scoring/internal/php/PhpLexer*.java</exclude>
-              <exclude>**/scoring/internal/php/PhpParser*.java</exclude>
-              <exclude>**/scoring/internal/javascript/JavaScriptLexer*.java</exclude>
-              <exclude>**/scoring/internal/javascript/JavaScriptParser*.java</exclude>
+              <exclude>**/scoring/internal/php/PhpLexer.java</exclude>
+              <exclude>**/scoring/internal/php/PhpParser.java</exclude>
+              <exclude>**/scoring/internal/php/PhpParserVisitor.java</exclude>
+              <exclude>**/scoring/internal/php/PhpParserBaseVisitor.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptLexer.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParser.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParserVisitor.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParserBaseVisitor.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptLexer.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptParser.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptParserVisitor.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptParserBaseVisitor.java</exclude>
             </excludes>
           </configuration>
           <executions>
@@ -524,10 +560,24 @@
                 <param>tech.konnek.fastcrap.modules.*</param>
               </targetClasses>
               <excludedClasses>
-                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer*</param>
-                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser*</param>
-                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer*</param>
-                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserBaseVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserBaseVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserBaseVisitor</param>
               </excludedClasses>
               <excludedTestClasses>
                 <param>*IT</param>

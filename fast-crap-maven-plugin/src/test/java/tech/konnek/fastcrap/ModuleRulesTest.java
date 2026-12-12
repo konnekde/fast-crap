@@ -33,8 +33,10 @@ final class ModuleRulesTest {
 
     private static final Set<String> ENTRY_POINTS = Set.of("FastCrapCommand");
 
-    private static final List<String> GENERATED_BY_ANTLR = List.of("PhpLexer", "PhpParser", "JavaScriptLexer",
-            "JavaScriptParser");
+    private static final List<String> GENERATED_BY_ANTLR = List.of("PhpLexer", "PhpParser", "PhpParserVisitor",
+            "PhpParserBaseVisitor", "JavaScriptLexer", "JavaScriptParser", "JavaScriptParserVisitor",
+            "JavaScriptParserBaseVisitor", "TypeScriptLexer", "TypeScriptParser", "TypeScriptParserVisitor",
+            "TypeScriptParserBaseVisitor");
 
     private static final String PACKAGE_LAYOUT =
             "^" + BASE.replace(".", "\\.") + "\\.modules(\\.(?!internal\\b|plugin\\b)[a-z][a-z0-9]*)+"
@@ -181,7 +183,7 @@ final class ModuleRulesTest {
     }
 
     private static boolean generatedByAntlr(JavaClass javaClass) {
-        return GENERATED_BY_ANTLR.stream().anyMatch(javaClass.getSimpleName()::startsWith);
+        return GENERATED_BY_ANTLR.contains(javaClass.getSimpleName());
     }
 
     private static boolean isFactory(JavaClass javaClass) {

@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaScriptScoringTest {
@@ -290,6 +292,72 @@ class JavaScriptScoringTest {
                 ScoreRows.row(result, dir.resolve("src/deep.js") + " (not parsed)").id().displayName());
     }
 
+    private static String zodShaped(int i) {
+        return js(
+                "export class ZodThing" + i + " extends ZodType {",
+                "  kind = \"thing\";",
+                "  code = \"invalid_string\";",
+                "  note = \"checks run in order\";",
+                "  _parse(input) {",
+                "    if (this._def.coerce) {",
+                "      input.data = String(input.data);",
+                "    }",
+                "    for (const check of this._def.checks) {",
+                "      if (check.kind === \"min\") {",
+                "        if (input.data.length < check.value) {",
+                "          addIssueToContext(ctx, { code: ZodIssueCode.too_small, minimum: check.value });",
+                "        }",
+                "      } else if (check.kind === \"email\") {",
+                "        if (!emailRegex" + i + ".test(input.data)) {",
+                "          addIssueToContext(ctx, { validation: \"email\", code: ZodIssueCode.invalid_string });",
+                "        }",
+                "      } else if (check.kind === \"regex\") {",
+                "        if (!check.regex.test(input.data)) {",
+                "          addIssueToContext(ctx, { validation: \"regex\", code: ZodIssueCode.invalid_string });",
+                "        }",
+                "      }",
+                "    }",
+                "    return { status: status.value, value: input.data };",
+                "  }",
+                "  email(message) { return this._addCheck({ kind: \"email\", message }); }",
+                "  min(length, message) { return this._addCheck({ kind: \"min\" }); }",
+                "  max(length, message) { return this._addCheck({ kind: \"max\" }); }",
+                "  uuid(message) { return this._addCheck({ kind: \"uuid\", message }); }",
+                "  trim() { return new ZodThing" + i + "({ ...this._def, checks: [{ kind: \"trim\" }] }); }",
+                "  get isEmail() { return !!this._def.checks.find((ch) => ch.kind === \"email\"); }",
+                "  get isUUID() { return !!this._def.checks.find((ch) => ch.kind === \"uuid\"); }",
+                "  static create = (params) => { return new ZodThing" + i
+                        + "({ checks: [], typeName: \"ZodThing\", ...processCreateParams(params) }); };",
+                "}",
+                "const emailRegex" + i + " = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*$/i;",
+                "const uuidRegex" + i + " = /^[0-9a-fA-F]{8}\\b-[0-9a-fA-F]{4}\\b-[0-9a-fA-F]{12}$/i;",
+                "const cuidRegex" + i + " = /^c[^\\s-]{8,}$/i;",
+                "const ulidRegex" + i + " = /^[0-9A-HJKMNP-TV-Z]{26}$/;",
+                "const datetimeRegex" + i + " = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/;",
+                "const nanoidRegex" + i + " = /^[a-z0-9_-]{21}$/i;",
+                "const jwtRegex" + i + " = /^[A-Za-z0-9-_]+\\.[A-Za-z0-9-_]+\\.[A-Za-z0-9-_]*$/;",
+                "const durationRegex" + i + " = /^[-+]?P(?!$)(?:(?:[-+]?\\d+Y)|(?:[-+]?\\d+[.,]\\d+Y$))?$/;",
+                "const emojiRegex" + i + " = /^(\\p{Extended_Pictographic}|\\p{Emoji_Component})+$/u;");
+    }
+
+    private static final int LARGE_FILE_BOUND_MS = 700;
+
+    private static final int LARGE_FILE_BLOCKS = 67;
+
+    private static final int FUNCTIONS_PER_ZOD_SHAPED_BLOCK = 11;
+
+    @Test
+    void a_large_file_lexes_in_linear_time(@TempDir Path dir) throws Exception {
+        complexities(dir.resolve("warm"), zodShaped(0));
+        final String source = IntStream.range(0, LARGE_FILE_BLOCKS).mapToObj(JavaScriptScoringTest::zodShaped)
+                .collect(Collectors.joining());
+
+        final Map<String, Integer> rows = assertTimeout(Duration.ofMillis(LARGE_FILE_BOUND_MS),
+                () -> complexities(dir, source));
+
+        assertEquals(LARGE_FILE_BLOCKS * FUNCTIONS_PER_ZOD_SHAPED_BLOCK, rows.size());
+    }
+
     @Test
     void the_parser_prints_nothing_itself(@TempDir Path dir) throws Exception {
         final PrintStream out = System.out;
@@ -338,7 +406,7 @@ class JavaScriptScoringTest {
     }
 
     private static boolean isWaitingForAParse(Thread thread) {
-        return thread.getState() == Thread.State.WAITING && Arrays.stream(thread.getStackTrace())
+        return thread.getState().name().endsWith("WAITING") && Arrays.stream(thread.getStackTrace())
                 .anyMatch(frame -> frame.getClassName().equals("java.util.concurrent.FutureTask"));
     }
 
@@ -463,6 +531,89 @@ class JavaScriptScoringTest {
                         Map.of("#f", 2)),
                 Arguments.of("a slash inside a character class", "return /[/]/.test(s);", PARSED),
                 Arguments.of("an escaped slash", "return /\\//.test(s);", PARSED));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("strictness")
+    void an_octal_literal_is_read_unless_a_directive_made_the_code_strict(String label, String source,
+            Map<String, Integer> expected, @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, source));
+    }
+
+    static Stream<Arguments> strictness() {
+        return Stream.of(
+                Arguments.of("no directive", js("var x = 0777;", "function f() {}"), PARSED),
+                Arguments.of("a directive at the start of the file", js("'use strict';", "var x = 0777;",
+                        "function f() {}"), NOT_PARSED),
+                Arguments.of("a directive at the start of a function", js(
+                        "function f() { 'use strict'; return 0777; }"), NOT_PARSED),
+                Arguments.of("a double-quoted directive", js(
+                        "function f() { \"use strict\"; return 0777; }"), NOT_PARSED),
+                Arguments.of("a function inside the function of a directive", js(
+                        "function f() { 'use strict'; function g() { return 0777; } }"), NOT_PARSED),
+                Arguments.of("a string that is no directive", js(
+                        "function f() { a(); 'use strict'; return 0777; }"), PARSED),
+                Arguments.of("a directive of an earlier function stays after its closing brace", js(
+                        "function f() { function g() { 'use strict'; } return 0777; }"), NOT_PARSED),
+                Arguments.of("a directive in a block", js(
+                        "function f() { if (a) { 'use strict'; } return 0777; }"), NOT_PARSED),
+                Arguments.of("a directive stays after the function with a function in it closed", js(
+                        "function a() { 'use strict'; function b() {} }", "var x = 0777;"), NOT_PARSED));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bracesAndStartOfFile")
+    void braces_in_templates_and_a_hashbang_are_told_by_where_they_stand(String label, String source,
+            Map<String, Integer> expected, @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, source));
+    }
+
+    static Stream<Arguments> bracesAndStartOfFile() {
+        return Stream.of(
+                Arguments.of("an object literal in a template expression", js(
+                        "const s = `a${f({ a: 1 })}b`;", "function f() {}"), PARSED),
+                Arguments.of("a template in a template expression", js(
+                        "const s = `a${`b${x}c`}d`;", "function f() { return { a: 1 }; }"), PARSED),
+                Arguments.of("a hashbang after the first token", js("a();", "#!/usr/bin/env node",
+                        "function f() {}"), NOT_PARSED),
+                Arguments.of("a regular expression as the first token", js("/ab+c/.test(x);", "function f() {}"),
+                        PARSED));
+    }
+
+    @Test
+    void a_stray_closing_brace_is_a_syntax_error(@TempDir Path dir) throws Exception {
+        assertEquals(List.of(notParsedWarning(dir, "1:1", "no viable alternative at input '}'")),
+                scoreAlone(dir, js("}", "function f() {}")).warnings());
+    }
+
+    @Test
+    void a_hashbang_after_the_first_token_is_a_hash_and_no_hashbang(@TempDir Path dir) throws Exception {
+        final String warning = scoreAlone(dir, js("a();", "#!/usr/bin/env node", "function f() {}")).warnings().get(0);
+
+        assertTrue(warning.contains("(mismatched input '#' expecting"), warning);
+    }
+
+    private static String beside(String... lines) {
+        return js(lines) + "function f() {}\n";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("lineBreaks")
+    void a_line_break_before_a_postfix_operator_ends_the_statement(String label, String source,
+            Map<String, Integer> expected, @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, source));
+    }
+
+    static Stream<Arguments> lineBreaks() {
+        return Stream.of(
+                Arguments.of("a line terminator", beside("let a = 1, b = 2;", "a", "++b;"), PARSED),
+                Arguments.of("a comment with a line terminator", beside("let a = 1, b = 2;", "a /* c", " */++b;"),
+                        PARSED),
+                Arguments.of("a comment with a line terminator and a space", beside("let a = 1, b = 2;",
+                        "a /* c", " */ ++b;"), PARSED),
+                Arguments.of("a single-line comment", beside("let a = 1, b = 2;", "a // c", "++b;"), PARSED),
+                Arguments.of("a comment without a line terminator", beside("let a = 1, b = 2;", "a /* c */ ++b;"),
+                        NOT_PARSED));
     }
 
     @ParameterizedTest(name = "{0}")

@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.method;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.stmt;
 
@@ -321,6 +322,24 @@ class PhpScoringTest {
     }
 
     @Test
+    void a_heredoc_opener_followed_by_text_on_its_line_is_no_heredoc(@TempDir Path dir) throws Exception {
+        final String broken = php("function a() { return 1; }", "$x = <<<EOT x", "foo", "EOT;");
+
+        assertEquals(List.of("fast-crap: cannot parse " + dir.resolve("src/Broken.php") + ":3:6 ("
+                + "no viable alternative at input '$x = <<'"
+                + "); scored as 10 x the threshold -- exclude it with --exclude"),
+                scoreBesideAGoodFile(dir, broken, 30.0).warnings());
+    }
+
+    @Test
+    void a_closing_script_tag_ends_php_only_in_a_script_element_marked_as_php(@TempDir Path dir) throws Exception {
+        final String warning = scoreBesideAGoodFile(dir, php("function a() { return 1; }", "</script>"), 30.0)
+                .warnings().get(0);
+
+        assertTrue(warning.contains("(extraneous input '<' expecting"), warning);
+    }
+
+    @Test
     void a_file_nested_too_deeply_is_one_not_parsed_row_and_no_error_escapes(@TempDir Path dir) throws Exception {
         final String nested = "(".repeat(10_000) + "1" + ")".repeat(10_000);
 
@@ -384,5 +403,177 @@ class PhpScoringTest {
         final Path file = dir.resolve("src/A.php");
 
         assertEquals(Map.of(file + "$closure@2", 1), complexities(dir, php("$f = function () { return 1; };")));
+    }
+
+    private static String text(String... lines) {
+        return String.join("\n", lines) + "\n";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("textAroundCode")
+    void the_text_around_the_code_is_lexed_apart_from_it(String label, String source, Map<String, Integer> expected,
+            @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, source));
+    }
+
+    static Stream<Arguments> textAroundCode() {
+        return Stream.of(
+                Arguments.of("a heredoc ended by its identifier and a semicolon", php(
+                        "function a($c) { $x = <<<EOT",
+                        "hello $c",
+                        "EOT;",
+                        "    return $x; }",
+                        "function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a heredoc ended by its identifier alone", php(
+                        "function a($c) { $x = <<<EOT",
+                        "hello $c",
+                        "EOT",
+                        ";",
+                        "    return $x; }",
+                        "function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a heredoc whose identifier is followed by an argument", php(
+                        "function a($c) { return f(<<<EOT",
+                        "hello",
+                        "EOT",
+                        ", 1); }",
+                        "function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a nowdoc", php(
+                        "function a($c) { $x = <<<'EOT'",
+                        "hello $c",
+                        "EOT;",
+                        "    return $x; }",
+                        "function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a heredoc of several lines with lines that only look like its end", php(
+                        "function a() { $x = <<<EOT",
+                        "line one",
+                        "EOTX;",
+                        "foo;",
+                        "EOT;",
+                        "    return $x; }",
+                        "function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a closing tag after an expression ends the statement", text(
+                        "<?php $x = 1 ?>",
+                        "html",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a closing tag after a semicolon", text(
+                        "<?php $x = 1; ?>",
+                        "html",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a closing tag after an opening brace", text(
+                        "<?php function a($x) { if ($x) { ?>",
+                        "html",
+                        "<?php } return 1; }"),
+                        Map.of("a", 2)),
+                Arguments.of("a closing tag after a closing brace", text(
+                        "<?php function a($x) { if ($x) { echo 1; } ?>",
+                        "html",
+                        "<?php return 1; }"),
+                        Map.of("a", 2)),
+                Arguments.of("a closing tag after a colon", text(
+                        "<?php function a($x) { if ($x): ?>",
+                        "html",
+                        "<?php endif; return 1; }"),
+                        Map.of("a", 2)),
+                Arguments.of("a closing tag ends a line comment", text(
+                        "<?php $x = 1 // note ?>",
+                        "html",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a closing tag ends a hash comment", text(
+                        "<?php $x = 1 # note ?>",
+                        "html",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("an echo tag", text(
+                        "<p><?= $x ?></p>",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("ASP tags", text(
+                        "<% function a() { return 1; } %>",
+                        "<%= $x %>"),
+                        Map.of("a", 1)),
+                Arguments.of("PHP inside a script element marked as PHP", text(
+                        "<script language=\"php\">",
+                        "function a() { return 1; }",
+                        "</script>",
+                        "<script language=\"javascript\">var x = 1;</script>",
+                        "<?php function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("PHP inside the text of a script element", text(
+                        "<script type=\"text/javascript\">",
+                        "if (a < b) { var x = \"<?php echo 1; ?>\"; }",
+                        "</script>",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a style element", text(
+                        "<style type=\"text/css\">",
+                        ".a > .b { color: red; }",
+                        "</style>",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("PHP inside the attributes of an element", text(
+                        "<a href='<?php echo $x; ?>' title=\"t <?php echo $y; ?>\" class=5 id=#fff><br/><input></a>",
+                        "<div <?php echo 1; ?>>x</div>",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("an XML declaration, a doctype and a comment", text(
+                        "<?xml version=\"1.0\"?>",
+                        "<!DOCTYPE html>",
+                        "<!-- c -->",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a variable in curly braces inside a string", php(
+                        "function a($x) { return \"v: {$x[1]} and {$x->p} ok\"; }",
+                        "function b() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a closing brace inside a string is text", php(
+                        "function a($x) { $s = \"{ $x }\"; return $s . \"}\"; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a shebang line at the start", text(
+                        "#!/usr/bin/env php",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a shebang line after other text", text(
+                        "<p>x</p>",
+                        "#!/bin/sh",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a hash that is no shebang", text(
+                        "<p>x</p>",
+                        "# not a shebang",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a shebang line swallows the rest of its line at the start of the file", text(
+                        "#!/bin/sh <?php function a() { return 1; } ?>",
+                        "<?php function b() { return 1; }"),
+                        Map.of("b", 1)),
+                Arguments.of("a shebang line swallows the rest of its line after a line break", text(
+                        "",
+                        "#!/bin/sh <?php function a() { return 1; } ?>",
+                        "<?php function b() { return 1; }"),
+                        Map.of("b", 1)),
+                Arguments.of("a hash and a bang after code is text", text(
+                        "<?php function b() { return 1; } ?>#!/bin/sh <?php function a() { return 1; }"),
+                        Map.of("a", 1, "b", 1)),
+                Arguments.of("a closing tag right after a semicolon leaves no statement of its own", text(
+                        "<?php if ($a) b();?><?php else { c(); }",
+                        "function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("PHP inside a style element is text", text(
+                        "<style>",
+                        "a { <?php function z() { return 1; } ?> }",
+                        "</style>",
+                        "<?php function a() { return 1; }"),
+                        Map.of("a", 1)),
+                Arguments.of("a brace and a space in a string is text and no interpolation", php(
+                        "function a() { return \"{ x y }\"; }"),
+                        Map.of("a", 1)));
     }
 }

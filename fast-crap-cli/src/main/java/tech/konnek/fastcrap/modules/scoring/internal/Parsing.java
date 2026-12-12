@@ -17,8 +17,12 @@ import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 import org.antlr.v4.runtime.tree.ParseTree;
 
+import java.time.Duration;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
@@ -40,23 +44,30 @@ public final class Parsing<P extends Parser> {
 
     private final IntUnaryOperator nesting;
 
+    private final Duration budget;
+
     public Parsing(Function<CharStream, Lexer> lexer, Function<TokenStream, P> parser,
-                   Function<P, ParseTree> start, IntUnaryOperator nesting) {
+                   Function<P, ParseTree> start, IntUnaryOperator nesting, Duration budget) {
         this.lexer = lexer;
         this.parser = parser;
         this.start = start;
         this.nesting = nesting;
+        this.budget = budget;
     }
 
     public <T> T run(String path, String text, Function<ParseTree, T> collect) throws UnparseableSource {
         final FutureTask<T> task = new FutureTask<>(() -> collected(text, collect));
         final Thread thread = new Thread(null, task, "source-parser", STACK_BYTES);
+        thread.setDaemon(true);
         thread.start();
         try {
-            return task.get();
+            return task.get(budget.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            task.cancel(true);
+            throw new UnparseableSource(new Position(1, 1), "took longer than " + budget.toSeconds() + " s");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("interrupted while parsing " + path, e);
+            throw new ParseInterrupted(path, e);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof UnparseableSource unparseable) {
                 throw unparseable;
@@ -87,7 +98,7 @@ public final class Parsing<P extends Parser> {
         final Lexer source = lexer.apply(CharStreams.fromString(text));
         source.removeErrorListeners();
         source.addErrorListener(new ErrorListener());
-        final CommonTokenStream tokens = new CommonTokenStream(source);
+        final CommonTokenStream tokens = new InterruptibleTokens(source);
         try {
             tokens.fill();
         } catch (FirstSyntaxError e) {
@@ -119,6 +130,31 @@ public final class Parsing<P extends Parser> {
             return start.apply(grammar);
         } catch (FirstSyntaxError e) {
             throw new UnparseableSource(e.at, e.getMessage());
+        }
+    }
+
+    private static final class InterruptibleTokens extends CommonTokenStream {
+
+        InterruptibleTokens(Lexer source) {
+            super(source);
+        }
+
+        @Override
+        protected int fetch(int n) {
+            stopIfInterrupted();
+            return super.fetch(n);
+        }
+
+        @Override
+        public void consume() {
+            stopIfInterrupted();
+            super.consume();
+        }
+
+        private static void stopIfInterrupted() {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CancellationException("parse stopped");
+            }
         }
     }
 

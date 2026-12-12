@@ -25,18 +25,39 @@ THE SOFTWARE.
 
 package tech.konnek.fastcrap.modules.scoring.internal.php;
 
-import org.antlr.v4.runtime.*;
+import org.antlr.v4.runtime.CharStream;
+import org.antlr.v4.runtime.CommonToken;
+import org.antlr.v4.runtime.Lexer;
+import org.antlr.v4.runtime.Token;
 
-public abstract class PhpLexerBase extends Lexer
-{
-    protected boolean AspTags = true;
-    protected boolean _scriptTag;
-    protected boolean _styleTag;
-    protected String _heredocIdentifier;
-    protected int _prevTokenType;
-    protected String _htmlNameText;
-    protected boolean _phpScript;
-    protected boolean _insideString;
+import java.util.Set;
+
+/**
+ * The lexer methods the PHP grammar calls from its actions and predicates, and the tokens it rewrites: a closing
+ * tag ends a statement, a heredoc ends with its identifier.
+ */
+public abstract class PhpLexerBase extends Lexer {
+
+    private static final Set<Integer> ENDS_A_STATEMENT = Set.of(PhpLexer.SemiColon, PhpLexer.Colon,
+            PhpLexer.OpenCurlyBracket, PhpLexer.CloseCurlyBracket);
+
+    private static final int HEREDOC_OPENER_LENGTH = "<<<".length();
+
+    private static final String SEMICOLON = ";";
+
+    protected boolean scriptTag;
+
+    protected boolean styleTag;
+
+    private String heredocIdentifier;
+
+    private int prevTokenType;
+
+    private String htmlNameText;
+
+    private boolean phpScript;
+
+    private boolean insideString;
 
     public PhpLexerBase(CharStream input) {
         super(input);
@@ -44,150 +65,118 @@ public abstract class PhpLexerBase extends Lexer
 
     @Override
     public Token nextToken() {
-        CommonToken token = (CommonToken)super.nextToken();
-
-        if (token.getType() == PhpLexer.PHPEnd || token.getType() == PhpLexer.PHPEndSingleLineComment)
-        {
-            if (_mode == PhpLexer.SingleLineCommentMode)
-            {
-                // SingleLineCommentMode for such allowed syntax:
-                // <?php echo "Hello world"; // comment ?>
-                popMode(); // exit from SingleLineComment mode.
-            }
-            popMode(); // exit from PHP mode.
-
-            if ("</script>".equals(token.getText()))
-            {
-                _phpScript = false;
-                token.setType(PhpLexer.HtmlScriptClose);
-            }
-            else
-            {
-                // Add semicolon to the end of statement if it is absente.
-                // For example: <?php echo "Hello world" ?>
-                if (_prevTokenType == PhpLexer.SemiColon || _prevTokenType == PhpLexer.Colon
-                        || _prevTokenType == PhpLexer.OpenCurlyBracket || _prevTokenType == PhpLexer.CloseCurlyBracket)
-                {
-                    token.setChannel(PhpLexer.SkipChannel);
-                }
-                else
-                {
-                    token.setType(PhpLexer.SemiColon);
-                }
+        final CommonToken token = (CommonToken) super.nextToken();
+        switch (token.getType()) {
+            case PhpLexer.PHPEnd, PhpLexer.PHPEndSingleLineComment -> endPhp(token);
+            case PhpLexer.HtmlName -> htmlNameText = token.getText();
+            case PhpLexer.HtmlDoubleQuoteString -> noteLanguage(token);
+            default -> {
+                return afterOther(token);
             }
         }
-        else if (token.getType() == PhpLexer.HtmlName)
-        {
-            _htmlNameText = token.getText();
-        }
-        else if (token.getType() == PhpLexer.HtmlDoubleQuoteString)
-        {
-            if ("php".equals(token.getText()) && "language".equals(_htmlNameText))
-            {
-                _phpScript = true;
-            }
-        }
-        else if (_mode == PhpLexer.HereDoc)
-        {
-            // Heredoc and Nowdoc syntax support: http://php.net/manual/en/language.types.string.php#language.types.string.syntax.heredoc
-            switch (token.getType())
-            {
-                case PhpLexer.StartHereDoc:
-                case PhpLexer.StartNowDoc:
-                    _heredocIdentifier = token.getText().substring(3).trim().replace("'","");
-                    break;
-
-                case PhpLexer.HereDocText:
-                    if (CheckHeredocEnd(token.getText()))
-                    {
-                        popMode();
-
-                        String heredocIdentifier = GetHeredocIdentifier(token.getText());
-                        if (token.getText().trim().endsWith(";"))
-                        {
-                            token = new CommonToken(PhpLexer.SemiColon, heredocIdentifier + ";\n");
-                        }
-                        else
-                        {
-                            token = (CommonToken)super.nextToken();
-                            token.setText(heredocIdentifier + "\n;");
-                        }
-                    }
-                    break;
-            }
-        }
-        else if (_mode == PhpLexer.PHP)
-        {
-            if (_channel != PhpLexer.HIDDEN)
-            {
-                _prevTokenType = token.getType();
-            }
-        }
-
         return token;
     }
 
-    private String GetHeredocIdentifier(String text) {
-        String trimmedText = text.trim();
-        boolean semi = (trimmedText.length() > 0) ? (trimmedText.charAt(trimmedText.length() - 1) == ';') : false;
-        return semi ? trimmedText.substring(0, trimmedText.length() - 1) : trimmedText;
-    }
-
-    private boolean CheckHeredocEnd(String text) {
-        return GetHeredocIdentifier(text).equals(_heredocIdentifier);
-    }
-
-    protected boolean IsNewLineOrStart(int pos) {
-        return this._input.LA(pos) <= 0 || this._input.LA(pos) == '\r' || this._input.LA(pos) == '\n';
-    }
-
-    protected void PushModeOnHtmlClose() {
+    private void endPhp(CommonToken token) {
+        if (_mode == PhpLexer.SingleLineCommentMode) {
+            popMode();
+        }
         popMode();
-        if (_scriptTag)
-        {
-            if (!_phpScript)
-            {
-                pushMode(PhpLexer.SCRIPT);
-            }
-            else
-            {
-                pushMode(PhpLexer.PHP);
-            }
-            _scriptTag = false;
+        if ("</script>".equals(token.getText())) {
+            phpScript = false;
+            token.setType(PhpLexer.HtmlScriptClose);
+        } else if (ENDS_A_STATEMENT.contains(prevTokenType)) {
+            token.setChannel(PhpLexer.SkipChannel);
+        } else {
+            token.setType(PhpLexer.SemiColon);
         }
-        else if (_styleTag)
-        {
+    }
+
+    private void noteLanguage(CommonToken token) {
+        if ("php".equals(token.getText()) && "language".equals(htmlNameText)) {
+            phpScript = true;
+        }
+    }
+
+    private CommonToken afterOther(CommonToken token) {
+        if (_mode == PhpLexer.HereDoc) {
+            return inHeredoc(token);
+        }
+        if (_mode == PhpLexer.PHP && _channel != HIDDEN) {
+            prevTokenType = token.getType();
+        }
+        return token;
+    }
+
+    private CommonToken inHeredoc(CommonToken token) {
+        return switch (token.getType()) {
+            case PhpLexer.StartHereDoc, PhpLexer.StartNowDoc -> opened(token);
+            case PhpLexer.HereDocText -> endsHeredoc(token.getText()) ? closed(token) : token;
+            default -> token;
+        };
+    }
+
+    private CommonToken opened(CommonToken token) {
+        heredocIdentifier = token.getText().substring(HEREDOC_OPENER_LENGTH).trim().replace("'", "");
+        return token;
+    }
+
+    private CommonToken closed(CommonToken token) {
+        popMode();
+        final String identifier = identifierIn(token.getText());
+        if (token.getText().trim().endsWith(SEMICOLON)) {
+            return new CommonToken(PhpLexer.SemiColon, identifier + SEMICOLON + "\n");
+        }
+        final CommonToken following = (CommonToken) super.nextToken();
+        following.setText(identifier + "\n" + SEMICOLON);
+        return following;
+    }
+
+    private boolean endsHeredoc(String line) {
+        return identifierIn(line).equals(heredocIdentifier);
+    }
+
+    private static String identifierIn(String line) {
+        final String trimmed = line.trim();
+        return trimmed.endsWith(SEMICOLON) ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    protected boolean isNewLineOrStart(int pos) {
+        return _input.LA(pos) <= 0 || _input.LA(pos) == '\r' || _input.LA(pos) == '\n';
+    }
+
+    protected void pushModeOnHtmlClose() {
+        popMode();
+        if (scriptTag) {
+            pushMode(phpScript ? PhpLexer.PHP : PhpLexer.SCRIPT);
+            scriptTag = false;
+        } else if (styleTag) {
             pushMode(PhpLexer.STYLE);
-            _styleTag = false;
+            styleTag = false;
         }
     }
 
-    protected boolean HasAspTags() {
-        return this.AspTags;
+    protected boolean hasPhpScriptTag() {
+        return phpScript;
     }
 
-    protected boolean HasPhpScriptTag() {
-        return this._phpScript;
-    }
-
-    protected void PopModeOnCurlyBracketClose() {
-        if (_insideString)
-        {
-            _insideString = false;
+    protected void popModeOnCurlyBracketClose() {
+        if (insideString) {
+            insideString = false;
             setChannel(PhpLexer.SkipChannel);
             popMode();
         }
     }
 
-    protected boolean ShouldPushHereDocMode(int pos) {
+    protected boolean shouldPushHereDocMode(int pos) {
         return _input.LA(pos) == '\r' || _input.LA(pos) == '\n';
     }
 
-    protected boolean IsCurlyDollar(int pos) {
+    protected boolean isCurlyDollar(int pos) {
         return _input.LA(pos) == '$';
     }
 
-    protected void SetInsideString() {
-        _insideString = true;
+    protected void setInsideString() {
+        insideString = true;
     }
 }

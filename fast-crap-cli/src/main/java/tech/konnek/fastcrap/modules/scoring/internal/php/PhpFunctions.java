@@ -5,12 +5,17 @@ import tech.konnek.fastcrap.modules.scoring.internal.Parsing;
 import tech.konnek.fastcrap.modules.scoring.internal.SourceFunction;
 import tech.konnek.fastcrap.modules.scoring.internal.UnparseableSource;
 
+import java.time.Duration;
 import java.util.List;
 
 public final class PhpFunctions implements FunctionLister {
 
-    private static final Parsing<PhpParser> PARSING = new Parsing<>(PhpLexer::new, PhpParser::new,
-            PhpParser::htmlDocument, PhpFunctions::nesting);
+    private final Parsing<PhpParser> parsing;
+
+    public PhpFunctions(Duration parseBudget) {
+        parsing = new Parsing<>(PhpLexer::new, PhpParser::new, PhpParser::htmlDocument, PhpFunctions::nesting,
+                parseBudget);
+    }
 
     @Override
     public boolean reads(String path) {
@@ -19,7 +24,7 @@ public final class PhpFunctions implements FunctionLister {
 
     @Override
     public List<SourceFunction> functions(String path, String text) throws UnparseableSource {
-        return PARSING.run(path, text, tree -> {
+        return parsing.run(path, text, tree -> {
             final FunctionCollector collector = new FunctionCollector(path);
             collector.visit(tree);
             return collector.functions();

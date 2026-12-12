@@ -274,6 +274,66 @@ class IstanbulReportTest {
     }
 
     @Test
+    void an_overloaded_functions_call_count_lands_on_its_one_row(@TempDir Path dir) throws Exception {
+        final String source = "function f(a: number): number;\nfunction f(a: string): string;\n"
+                + "function f(a: any) { return a; }\n";
+        final String row = dir.resolve("src/a.ts") + "#f";
+
+        final ScoringResult never = IstanbulProject.at(dir).file("src/a.ts", source)
+                .istanbul(IstanbulProject.call(3, 9, 0), IstanbulProject.stmt(3, 21, 0)).score(30.0);
+        final ScoringResult called = IstanbulProject.at(dir).file("src/a.ts", source)
+                .istanbul(IstanbulProject.call(3, 9, 1), IstanbulProject.stmt(3, 21, 1)).score(30.0);
+        final ScoringResult signatureLine = IstanbulProject.at(dir).file("src/a.ts", source)
+                .istanbul(IstanbulProject.call(3, 9, 1), IstanbulProject.stmt(1, 0, 0),
+                        IstanbulProject.stmt(3, 21, 1)).score(30.0);
+
+        assertEquals(0.0, ScoreRows.row(never, row).coverage());
+        assertEquals(1.0, ScoreRows.row(called, row).coverage());
+        assertEquals(1.0, ScoreRows.row(signatureLine, row).coverage());
+    }
+
+    @Test
+    void a_local_type_line_counts_as_a_line_of_the_function(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir)
+                .file("src/a.ts", "function f(a: number) {\n  type T = number;\n  return a;\n}\n")
+                .istanbul(IstanbulProject.call(1, 9, 1), IstanbulProject.stmt(2, 2, 0),
+                        IstanbulProject.stmt(3, 2, 1)).score(30.0);
+
+        assertEquals(0.5, ScoreRows.row(result, dir.resolve("src/a.ts") + "#f").coverage());
+    }
+
+    @Test
+    void a_decorators_line_is_not_the_methods(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir)
+                .file("src/a.ts", "class Cart {\n  @log()\n  total() { return 1; }\n}\n")
+                .istanbul(IstanbulProject.call(3, 2, 1), IstanbulProject.stmt(2, 2, 1),
+                        IstanbulProject.stmt(3, 12, 0)).score(30.0);
+
+        assertEquals(0.0, ScoreRows.row(result, dir.resolve("src/a.ts") + "#Cart.total").coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("typedDeclarations")
+    void a_call_lands_on_the_typescript_function_at_the_declaration_istanbul_writes(String label, String source,
+            int line, int column, @TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/a.ts", source)
+                .istanbul(IstanbulProject.call(line, column, 1)).score(30.0);
+
+        assertEquals(List.of(1.0), result.scores().stream().map(MethodScore::coverage).toList());
+    }
+
+    static Stream<Arguments> typedDeclarations() {
+        return Stream.of(
+                Arguments.of("a typed declaration", "function foo(a: number): number { return a; }\n", 1, 9),
+                Arguments.of("a static async method", "class A {\n  static async reset(): Promise<void> {}\n}\n",
+                        2, 15),
+                Arguments.of("a getter", "class A {\n  get total(): number { return 1; }\n}\n", 2, 6),
+                Arguments.of("a generator method", "class A {\n  *ids() {}\n}\n", 2, 3),
+                Arguments.of("a default export", "export default function () {}\n", 1, 15),
+                Arguments.of("an arrow", "run((): void => {});\n", 1, 4));
+    }
+
+    @Test
     void a_count_above_the_int_range_is_not_refused(@TempDir Path dir) throws Exception {
         final ScoringResult result = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
                 .istanbul(IstanbulProject.stmt(1, 17, 3_000_000_000L), IstanbulProject.call(1, 9, 3_000_000_000L))
