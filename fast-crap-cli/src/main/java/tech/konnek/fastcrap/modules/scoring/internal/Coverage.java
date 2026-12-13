@@ -1,13 +1,10 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
+import tech.konnek.fastcrap.modules.scoring.*;
 
-import org.jacoco.core.analysis.IClassCoverage;
-import org.jacoco.core.analysis.IMethodCoverage;
+import org.jacoco.core.analysis.*;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 final class Coverage {
 

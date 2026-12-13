@@ -644,6 +644,7 @@ singleExpression
     | Import '.' identifier                                                # ImportMetaExpression
     | singleExpression templateStringLiteral                               # TemplateStringExpression // ECMAScript 6
     | yieldStatement                                                       # YieldExpression          // ECMAScript 6
+    | jsxElement                                                           # JsxExpression
     | This                                                                 # ThisExpression
     | identifier                                                           # IdentifierExpression
     | Super                                                                # SuperExpression
@@ -656,6 +657,27 @@ singleExpression
 rightShift
     : {this.adjacentMoreThans(2)}? '>' '>'
     | {this.adjacentMoreThans(3)}? '>' '>' '>'
+    ;
+
+jsxElement
+    : JsxOpen JsxName JsxTypeArguments? jsxAttribute* JsxSelfClose
+    | JsxOpen JsxName? JsxTypeArguments? jsxAttribute* JsxClose jsxChild* JsxClosingTagOpen JsxName? JsxClose
+    ;
+
+jsxAttribute
+    : JsxName (JsxEquals jsxAttributeValue)?
+    | JsxOpenBrace Ellipsis singleExpression JsxCloseBrace
+    ;
+
+jsxAttributeValue
+    : JsxString
+    | JsxOpenBrace singleExpression JsxCloseBrace
+    ;
+
+jsxChild
+    : JsxText
+    | jsxElement
+    | JsxOpenBrace Ellipsis? singleExpression? JsxCloseBrace
     ;
 
 initializer

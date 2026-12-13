@@ -3,8 +3,7 @@ package tech.konnek.fastcrap.modules.scoring.internal;
 import tech.konnek.fastcrap.modules.scoring.ClassFilter;
 
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.regex.*;
 
 final class ClassPatterns {
 

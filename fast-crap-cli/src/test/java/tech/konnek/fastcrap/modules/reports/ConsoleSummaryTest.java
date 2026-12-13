@@ -1,21 +1,15 @@
 package tech.konnek.fastcrap.modules.reports;
 
 import tech.konnek.fastcrap.FixedResult;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
+import java.time.*;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

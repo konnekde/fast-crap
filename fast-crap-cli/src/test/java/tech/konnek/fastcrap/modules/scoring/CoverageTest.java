@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring;
 
-import tech.konnek.fastcrap.FixtureBuild;
-import tech.konnek.fastcrap.ScoreRows;
+import tech.konnek.fastcrap.*;
 
 import org.jacoco.core.analysis.Analyzer;
 import org.jacoco.core.tools.ExecFileLoader;
@@ -10,11 +9,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class CoverageTest {
 

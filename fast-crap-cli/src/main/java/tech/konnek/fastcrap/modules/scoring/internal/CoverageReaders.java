@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 /** Reads a report with the first format that recognises it. */
 public final class CoverageReaders implements CoverageReader {

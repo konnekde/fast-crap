@@ -2,29 +2,19 @@ package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.ScoreRows;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.*;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
+import java.util.*;
+import java.util.stream.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class TypeScriptScoringTest {
 
@@ -53,6 +43,85 @@ class TypeScriptScoringTest {
                 .score(30.0);
 
         assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.ts") + "#one").coverage());
+    }
+
+    @Test
+    void a_tsx_file_is_read(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/one.tsx", ONE).istanbul(THIN_COVERAGE)
+                .score(30.0);
+
+        assertEquals(1, result.scores().size());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.tsx") + "#one").coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"return from < to;", "return 10n < x;"})
+    void a_comparison_stays_a_comparison_in_a_tsx_file(String statement, @TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#f", 1), complexities(dir, "src/a.tsx", ts(
+                "function f(from: number, to: number, x: bigint) {", statement, "}")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#families")
+    void the_jsx_families_parse_typed_in_a_tsx_file(String label, String[] body, Map<String, Integer> expected,
+            @TempDir Path dir) throws Exception {
+        final String[] lines = Stream.concat(Stream.concat(
+                Stream.of("function f({ a, b, h, k, xs }: Props): JSX.Element {"), Stream.of(body)),
+                Stream.of("}")).toArray(String[]::new);
+
+        assertEquals(expected, complexities(dir, "src/a.tsx", ts(lines)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("componentNamesInTsx")
+    void components_are_named_like_functions_in_a_tsx_file(String label, String source,
+            Map<String, Integer> expected, @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, "src/a.tsx", source));
+    }
+
+    static Stream<Arguments> componentNamesInTsx() {
+        return Stream.concat(JsxFamilies.componentNames(), Stream.of(
+                Arguments.of("a typed component takes its name", ts(
+                        "const Menu: FC<Props> = ({ items }) => <nav/>;"), Map.of("#Menu", 1))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#complexity")
+    void jsx_adds_nothing_and_its_expressions_count_as_usual_in_a_tsx_file(String label, String[] body,
+            Map<String, Integer> expected, @TempDir Path dir) throws Exception {
+        final String[] lines = Stream.concat(Stream.concat(
+                Stream.of("function f(a: any, b: any, xs: any[]): JSX.Element {"), Stream.of(body)),
+                Stream.of("}")).toArray(String[]::new);
+
+        assertEquals(expected, complexities(dir, "src/a.tsx", ts(lines)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"<T,>(p: P<T>) => <ul/>", "<T extends unknown>(p: P<T>) => <ul/>",
+            "<_,>(p: P<_>) => <ul/>", "<$,>(p: P<$>) => <ul/>", "<_ extends unknown>(p: P<_>) => <ul/>",
+            "<$ extends unknown>(p: P<$>) => <ul/>", "<T = unknown>(p: P<T>) => <ul/>",
+            "<_ = unknown>(p: P<_>) => <ul/>", "<$ = unknown>(p: P<$>) => <ul/>",
+            "<const T,>(p: P<T>) => <ul/>", "<const T extends unknown>(p: P<T>) => <ul/>",
+            "<const T = unknown>(p: P<T>) => <ul/>"})
+    void a_generic_arrow_component_is_parsed_in_a_tsx_file(String arrow, @TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#List", 1), complexities(dir, "src/a.tsx", ts("const List = " + arrow + ";")));
+    }
+
+    @Test
+    void a_tsx_component_is_parsed(@TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#One", 1), complexities(dir, "src/one.tsx", ts(
+                "function One(): JSX.Element { return <div/>; }")));
+    }
+
+    @Test
+    void ts_and_tsx_files_in_one_report_are_each_read_in_their_own_mode(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir)
+                .file("src/a.ts", ts("function f(y: unknown): number { return <number>y; }")).istanbul()
+                .file("src/b.tsx", ts("function B(): JSX.Element { return <div/>; }")).istanbul();
+
+        assertEquals(Map.of(dir.resolve("src/a.ts") + "#f", 1, dir.resolve("src/b.tsx") + "#B", 1),
+                project.score(30.0).scores().stream()
+                        .collect(Collectors.toMap(score -> score.id().displayName(), MethodScore::complexity)));
     }
 
     @Test
@@ -137,11 +206,47 @@ class TypeScriptScoringTest {
                 .istanbul(IstanbulProject.stmt(1, 0, 1), IstanbulProject.stmt(2, 0, 1)));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("syntax")
-    void typescript_syntax_parses(String label, String source, Map<String, Integer> expected, @TempDir Path dir)
-            throws Exception {
-        assertEquals(expected, complexities(dir, "src/a.ts", source));
+    private static final List<String> EXTENSIONS = List.of(".ts", ".tsx");
+
+    private static final String GENERIC_ARROW = "<T>(x: T) => x";
+
+    private static final String GENERIC_ARROW_IN_TSX = "<T,>(x: T) => x";
+
+    /** What a row's source says in a .tsx file, where {@code <T>(x: T) => x} and {@code <number>y} are tags. */
+    private static final Map<String, Map<String, String>> REWRITTEN_IN_TSX = Map.of(
+            "type parameters", Map.of(GENERIC_ARROW, GENERIC_ARROW_IN_TSX),
+            "expressions", Map.of(GENERIC_ARROW, GENERIC_ARROW_IN_TSX, "<number>y;", "y as number;"));
+
+    /** Each row for a .ts file and for a .tsx file, with the rows' sources rewritten where a .tsx file needs it. */
+    private static Stream<Arguments> inTsAndTsx(Stream<Arguments> rows) {
+        return rows.flatMap(row -> EXTENSIONS.stream().flatMap(extension -> inExtension(extension, row.get())));
+    }
+
+    private static Stream<Arguments> inExtension(String extension, Object[] row) {
+        final Object[] cells = row.clone();
+        if (".tsx".equals(extension)) {
+            String source = (String) row[1];
+            for (Map.Entry<String, String> rewrite : REWRITTEN_IN_TSX.getOrDefault(row[0], Map.of()).entrySet()) {
+                source = source.replace(rewrite.getKey(), rewrite.getValue());
+            }
+            cells[1] = source;
+        }
+        return Stream.of(Arguments.of(Stream.concat(Stream.of(extension), Stream.of(cells)).toArray()));
+    }
+
+    private static Stream<Arguments> inTsAndTsx(Stream<Arguments> rows, Set<String> labelsInTsx) {
+        return inTsAndTsx(rows.filter(row -> labelsInTsx.contains(row.get()[0])));
+    }
+
+    @ParameterizedTest(name = "{1} in {0}")
+    @MethodSource("syntaxInTsAndTsx")
+    void typescript_syntax_parses(String extension, String label, String source, Map<String, Integer> expected,
+            @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, "src/a" + extension, source));
+    }
+
+    static Stream<Arguments> syntaxInTsAndTsx() {
+        return inTsAndTsx(syntax());
     }
 
     private static final String OBJECT_TYPES = ts(
@@ -420,6 +525,10 @@ class TypeScriptScoringTest {
                         "const s = \"a" + (char) 0x2028 + "b\";",
                         "export function f(): number { return big; }"),
                         Map.of("#f", 1)),
+                Arguments.of("a number with a trailing dot", ts(
+                        "const t = 0.;",
+                        "export function f(a: any): number { return a.mul( 2. ).sub( 1. ); }"),
+                        Map.of("#f", 1)),
                 Arguments.of("a call after an as union on the next line", ts(
                         "class C {",
                         "    static make(t: T) {",
@@ -444,11 +553,21 @@ class TypeScriptScoringTest {
                         Map.of(" (not parsed)", 0)));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("names")
-    void functions_are_named_like_function_name_in_typescript(String label, String source,
+    private static final Set<String> NAMES_IN_TSX = Set.of("a function in a decorator is a row under the class",
+            "a type operator does not hide a name");
+
+    @ParameterizedTest(name = "{1} in {0}")
+    @MethodSource("namesInTsAndTsx")
+    void functions_are_named_like_function_name_in_typescript(String extension, String label, String source,
             Map<String, Integer> expected, @TempDir Path dir) throws Exception {
-        assertEquals(expected, complexities(dir, "src/a.ts", source));
+        assertEquals(expected, complexities(dir, "src/a" + extension, source));
+    }
+
+    static Stream<Arguments> namesInTsAndTsx() {
+        return Stream.concat(
+                names().filter(row -> !NAMES_IN_TSX.contains(row.get()[0]))
+                        .map(row -> Arguments.of(Stream.concat(Stream.of(".ts"), Stream.of(row.get())).toArray())),
+                inTsAndTsx(names(), NAMES_IN_TSX));
     }
 
     static Stream<Arguments> names() {
@@ -553,13 +672,17 @@ class TypeScriptScoringTest {
                         "const f = function g() { return () => 1; };"),
                         Map.of("#g", 1, "#g$arrow@1", 1)),
                 Arguments.of("a comma expression hides a name", ts("const f = (0, () => 1);"),
-                        Map.of("#$arrow@1", 1)));
+                        Map.of("#$arrow@1", 1)),
+                Arguments.of("a function in a static block is a row under the class", ts(
+                        "class A { static { run(() => 1); } }"),
+                        Map.of("#A.static$arrow@1", 1)));
     }
 
-    @Test
-    void a_namespace_is_a_container_like_a_class(@TempDir Path dir) throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"src/a.ts", "src/a.tsx"})
+    void a_namespace_is_a_container_like_a_class(String file, @TempDir Path dir) throws Exception {
         assertEquals(Map.of("#Shop.total", 1, "#Shop.Cart.pay", 1, "#Shop.f", 1, "#A.f", 1, "#B.f", 1, "#C.D.f", 1),
-                complexities(dir, "src/a.ts", ts(
+                complexities(dir, file, ts(
                         "namespace Shop {",
                         "    export function total() {}",
                         "    export class Cart { pay() {} }",
@@ -812,11 +935,15 @@ class TypeScriptScoringTest {
         return ts(lines) + "function f() {}\n";
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("contextualWords")
-    void a_contextual_word_is_a_keyword_only_where_it_is_one(String label, String source,
+    @ParameterizedTest(name = "{1} in {0}")
+    @MethodSource("contextualWordsInTsAndTsx")
+    void a_contextual_word_is_a_keyword_only_where_it_is_one(String extension, String label, String source,
             Map<String, Integer> expected, @TempDir Path dir) throws Exception {
-        assertEquals(expected, complexities(dir, "src/a.ts", source));
+        assertEquals(expected, complexities(dir, "src/a" + extension, source));
+    }
+
+    static Stream<Arguments> contextualWordsInTsAndTsx() {
+        return inTsAndTsx(contextualWords());
     }
 
     static Stream<Arguments> contextualWords() {
@@ -829,6 +956,10 @@ class TypeScriptScoringTest {
                         "import { type } from \"m\";"), PARSED),
                 Arguments.of("type-only specifiers with contextual words", beside("import { type as } from \"m\";",
                         "import { type as as x } from \"m\";", "export { type as as E };"), PARSED),
+                Arguments.of("a type-only specifier named as, before a comma", beside(
+                        "import { type as, b } from \"m\";", "export { type as, b };"), PARSED),
+                Arguments.of("a name type aliased with as is no type-only specifier", beside(
+                        "import { type as foo } from \"m\";", "export { type as foo };"), PARSED),
                 Arguments.of("type-only exports", beside("export type { A };", "export type * from \"m\";",
                         "export { type G } from \"m\";", "export type T = number;"), PARSED),
                 Arguments.of("ambient modules", beside("declare module \"m\" { }", "declare module m { }",
@@ -896,16 +1027,21 @@ class TypeScriptScoringTest {
                         NOT_PARSED));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"number", "string", "boolean", "bigint", "symbol", "object", "any", "unknown", "never",
-            "undefined"})
-    void a_keyword_type_ends_at_less_than(String keyword, @TempDir Path dir) throws Exception {
-        assertEquals(PARSED, complexities(dir, "src/a.ts", lessThanAfterAsType(keyword)));
+    @ParameterizedTest(name = "{1} in {0}")
+    @MethodSource("keywordTypesInTsAndTsx")
+    void a_keyword_type_ends_at_less_than(String extension, String keyword, @TempDir Path dir) throws Exception {
+        assertEquals(PARSED, complexities(dir, "src/a" + extension, lessThanAfterAsType(keyword)));
     }
 
-    @Test
-    void a_type_name_opens_type_arguments_as_in_tsc(@TempDir Path dir) throws Exception {
-        assertEquals(NOT_PARSED, complexities(dir, "src/a.ts", lessThanAfterAsType("Foo")));
+    static Stream<Arguments> keywordTypesInTsAndTsx() {
+        return Stream.of("number", "string", "boolean", "bigint", "symbol", "object", "any", "unknown", "never",
+                "undefined").flatMap(keyword -> EXTENSIONS.stream().map(extension -> Arguments.of(extension, keyword)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {".ts", ".tsx"})
+    void a_type_name_opens_type_arguments_as_in_tsc(String extension, @TempDir Path dir) throws Exception {
+        assertEquals(NOT_PARSED, complexities(dir, "src/a" + extension, lessThanAfterAsType("Foo")));
     }
 
     private static String lessThanAfterAsType(String type) {
@@ -923,6 +1059,209 @@ class TypeScriptScoringTest {
     private static String notParsedWarning(Path dir, String file, String position, String reason) {
         return "fast-crap: cannot parse " + dir.resolve(file) + ":" + position + " (" + reason
                 + "); scored as 10 x the threshold -- exclude it with --exclude";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tagsAndTypeArguments")
+    void a_jsx_tag_is_no_type_argument_and_a_type_argument_is_no_tag(String label, String statement, int expected,
+            @TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#f", expected), complexities(dir, "src/a.tsx", ts(
+                "function f(a: any, b: any, g: any, open: any, x: any, useState: any) {", statement, "}")));
+    }
+
+    static Stream<Arguments> tagsAndTypeArguments() {
+        return Stream.of(
+                Arguments.of("a tag before a parenthesis", "return <b>(x)</b>;", 1),
+                Arguments.of("a tag after the colon of a conditional", "return open ? 1 : <b>(x)</b>;", 2),
+                Arguments.of("a tag after an operator, with an attribute that starts like extends",
+                        "return a + <b extendsAll>(x)</b>;", 1),
+                Arguments.of("a tag with extends as a bare attribute", "return <b extends />;", 1),
+                Arguments.of("a tag with extends as an attribute with a value", "return <b extends=\"x\">t</b>;", 1),
+                Arguments.of("a tag on several lines", "return (\n  <b>\n    text\n  </b>\n);", 1),
+                Arguments.of("a tag around an expression", "return <b>{x}</b>;", 1),
+                Arguments.of("a tag in a condition", "return <div>{open && <Menu>items</Menu>}</div>;", 2),
+                Arguments.of("a call with type arguments in a tag", "return <A>{g<number>(x)}</A>;", 1),
+                Arguments.of("a comparison", "return a < b;", 1),
+                Arguments.of("a left shift", "return a << b;", 1),
+                Arguments.of("a call with type arguments", "return g<number>(x);", 1),
+                Arguments.of("a hook with type arguments", "return useState<string>('');", 1),
+                Arguments.of("a constructor with type arguments", "return new Map<string, T>();", 1));
+    }
+
+    @Test
+    void type_operators_inside_jsx_are_parsed(@TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#f", 1), complexities(dir, "src/a.tsx", ts(
+                "function f(user: any, el: any, v: any) {",
+                "    return <X ref={el!} value={v satisfies V}>{(user as User).name}</X>;",
+                "}")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"<Select<Option> value={v} />", "<Select<Map<K, V>> value={v}></Select>"})
+    void a_generic_jsx_element_is_parsed(String element, @TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#f", 1), complexities(dir, "src/a.tsx", ts(
+                "function f(v: any) { return " + element + "; }")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("genericTypesInTsx")
+    void generic_types_are_parsed_in_a_tsx_file(String label, String source, Map<String, Integer> expected,
+            @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, "src/a.tsx", source));
+    }
+
+    static Stream<Arguments> genericTypesInTsx() {
+        return Stream.of(
+                Arguments.of("a generic function type in an alias", ts("type Id = <T>(x: T) => T;", "function f() {}"),
+                        Map.of("#f", 1)),
+                Arguments.of("a generic function type in an annotation", ts("const f: <T>(x: T) => T = id;",
+                        "function g() {}"), Map.of("#g", 1)),
+                Arguments.of("a generic function type in an interface", ts("interface I { m: <T>(x: T) => void }",
+                        "function f() {}"), Map.of("#f", 1)),
+                Arguments.of("a generic function type with nested type arguments and parameters", ts(
+                        "const f: <T = (x: number) => Array<T>>(cb: (x: T) => void) => void = g;", "function h() {}"),
+                        Map.of("#h", 1)),
+                Arguments.of("a generic function type after as", ts(
+                        "const g = forwardRef(Inner) as <T>(p: P<T>) => JSX.Element;", "function f() {}"),
+                        Map.of("#f", 1)),
+                Arguments.of("type arguments of a base class", ts(
+                        "class Menu extends React.Component<Props, State> { render() { return <div/>; } }"),
+                        Map.of("#Menu.render", 1)),
+                Arguments.of("type parameters of a function", ts(
+                        "function List<T>(p: Props<T>) { return <ul/>; }"), Map.of("#List", 1)),
+                typeForm("a generic function type in an alias with type parameters",
+                        "type A<T> = <U>(x: U) => T;"),
+                typeForm("a generic function type in an alias with a type parameter default",
+                        "type A<T = string> = <U>(x: U) => T;"),
+                typeForm("a call signature", "interface I { <T>(x: T): T }"),
+                typeForm("a call signature in a type literal", "type C = { <T>(x: T): T };"),
+                typeForm("a construct signature", "interface I { new <T>(x: T): I }"),
+                typeForm("a construct type", "type C = new <T>(x: T) => C;"),
+                typeForm("an abstract construct type", "type C = abstract new <T>(x: T) => C;"),
+                typeForm("a generic function type after =>", "type F = (a: number) => <T>(x: T) => T;"),
+                typeForm("a generic function type in parentheses", "type F = string | (<T>(x: T) => T);"),
+                typeForm("a generic function type in parentheses before []", "type F = (<T>(x: T) => T)[];"),
+                typeForm("a generic function type after a comma in type arguments",
+                        "type F = Map<string, <T>(x: T) => T>;"),
+                typeForm("a generic function type as the first type argument", "type F = Array<<T>(x: T) => T>;"),
+                typeForm("a generic function type whose constraint is a function type as the first type argument",
+                        "type F = Array<<T extends () => void>(x: T) => T>;"),
+                typeForm("a generic function type with a parenthesized parameter type",
+                        "const h: <T>(x: (T)) => void = g;"),
+                typeForm("a generic function type after extends in a constraint",
+                        "type F<X extends <T>(x: T) => T> = X;"),
+                typeForm("a generic function type after extends in a condition",
+                        "type F<A> = A extends <T>(x: T) => T ? 1 : 2;"),
+                typeForm("a generic function type as a type parameter default",
+                        "type F<X = <T>(x: T) => T> = X;"),
+                typeForm("a generic function type as a function's type parameter default",
+                        "declare function g<X = <T>(x: T) => T>(): void;"),
+                Arguments.of("a generic function type in the return type of an arrow", ts(
+                        "const g = (): (<T>(x: T) => T) => id;"), Map.of("#g", 1)),
+                typeForm("a generic function type in a tuple", "type F = [<T>(x: T) => T];"),
+                typeForm("a generic function type in the type arguments of new",
+                        "const m = new Map<string, <T>(x: T) => T>();"),
+                Arguments.of("a comma-less generic arrow as an object member value", ts(
+                        "const o = { m: <T>(x: T) => x };", "function f() {}"), Map.of("#f", 1, "#m", 1)),
+                typeForm("a generic function type after ? in a condition",
+                        "type F<A> = A extends string ? <T>(x: T) => T : never;"),
+                typeForm("a generic function type in a rest parameter",
+                        "declare function g(...cbs: (<T>(x: T) => T)[]): void;"));
+    }
+
+    private static Arguments typeForm(String label, String source) {
+        return Arguments.of(label, ts(source, "function f() {}"), Map.of("#f", 1));
+    }
+
+    private static ScoringResult scoreBesideATsxFile(Path dir, String file, String source) throws Exception {
+        return IstanbulProject.at(dir).file("src/one.tsx", ONE).istanbul(THIN_COVERAGE).file(file, source)
+                .istanbul().score(30.0);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#malformed")
+    void malformed_jsx_is_one_not_parsed_row_in_a_tsx_file(String label, String source, String position,
+            String reasonInJavaScript, String reason, @TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBesideATsxFile(dir, "src/broken.tsx", source);
+
+        assertEquals(List.of(notParsedWarning(dir, "src/broken.tsx", position, reason)), result.warnings());
+        assertEquals(0, ScoreRows.row(result, dir.resolve("src/broken.tsx") + " (not parsed)").complexity());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.tsx") + "#one").coverage());
+    }
+
+    @Test
+    void five_hundred_nested_jsx_elements_parse_in_a_tsx_file(@TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBesideATsxFile(dir, "src/deep.tsx", JsxFamilies.nestedElements(500));
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(1, result.scores().size());
+        assertEquals(1, ScoreRows.row(result, dir.resolve("src/one.tsx") + "#one").complexity());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#tooDeep")
+    void jsx_nested_more_than_five_hundred_levels_is_one_not_parsed_row_in_a_tsx_file(String label, String source,
+            String position, @TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBesideATsxFile(dir, "src/deep.tsx", source);
+
+        assertEquals(List.of(notParsedWarning(dir, "src/deep.tsx", position, "nested more than 500 levels deep")),
+                result.warnings());
+        assertEquals(1, ScoreRows.row(result, dir.resolve("src/one.tsx") + "#one").complexity());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.tsx") + "#one").coverage());
+    }
+
+    private static final int LARGE_JSX_FILE_BOUND_MS = 700;
+
+    @Test
+    void a_large_tsx_file_lexes_in_linear_time(@TempDir Path dir) throws Exception {
+        complexities(dir.resolve("warm"), "src/a.tsx", JsxFamilies.componentBlock(0));
+        final String source = IntStream.range(0, JsxFamilies.COMPONENT_BLOCKS).mapToObj(JsxFamilies::componentBlock)
+                .collect(Collectors.joining());
+
+        final Map<String, Integer> rows = assertTimeout(Duration.ofMillis(LARGE_JSX_FILE_BOUND_MS),
+                () -> complexities(dir, "src/b.tsx", source));
+
+        assertEquals(JsxFamilies.COMPONENT_BLOCKS * JsxFamilies.FUNCTIONS_PER_COMPONENT_BLOCK, rows.size());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("castsInTsx")
+    void a_form_tsc_rejects_is_not_parsed_in_a_tsx_file(String label, String source,
+            String position, String reason, @TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBeside(dir, "src/a.tsx", source);
+
+        assertEquals(List.of(notParsedWarning(dir, "src/a.tsx", position, reason)), result.warnings());
+        assertEquals(0, ScoreRows.row(result, dir.resolve("src/a.tsx") + " (not parsed)").complexity());
+    }
+
+    static Stream<Arguments> castsInTsx() {
+        return Stream.of(
+                Arguments.of("a generic arrow without a comma", ts("const id = <T>(x: T) => x;"), "1:23",
+                        "token recognition error at: '>'"),
+                Arguments.of("a generic function type in a union", ts("type F = string | <T>(x: T) => T;"), "1:30",
+                        "token recognition error at: '>'"),
+                Arguments.of("a generic function type in an intersection", ts("type F = A & <T>(x: T) => T;"), "1:25",
+                        "token recognition error at: '>'"),
+                Arguments.of("a less-than sign before a digit and a comma", ts("const n = <1, 2>;"), "1:12",
+                        "token recognition error at: '1'"),
+                Arguments.of("an angle-bracket cast", ts("const n = <number>y;"), "2:1",
+                        "extraneous input '<EOF>' expecting {JsxOpen, JsxOpenBrace, JsxText, JsxClosingTagOpen}"));
+    }
+
+    @Test
+    void an_angle_bracket_cast_of_a_name_is_parsed_in_a_ts_file(@TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#f", 1), complexities(dir, "src/a.ts", ts(
+                "function f(x: unknown) { return <div>x; }")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"src/a.ts", "src/a.mts", "src/a.cts"})
+    void jsx_outside_a_tsx_file_is_not_parsed(String file, @TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBeside(dir, file, ts("const A = () => <div/>;"));
+
+        assertEquals(List.of(notParsedWarning(dir, file, "1:21", "no viable alternative at input '<div/'")),
+                result.warnings());
+        assertEquals(0, ScoreRows.row(result, dir.resolve(file) + " (not parsed)").complexity());
     }
 
     @Test

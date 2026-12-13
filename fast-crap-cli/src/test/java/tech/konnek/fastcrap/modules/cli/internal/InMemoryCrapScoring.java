@@ -1,12 +1,8 @@
 package tech.konnek.fastcrap.modules.cli.internal;
 
-import tech.konnek.fastcrap.modules.scoring.CrapScoring;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.*;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 class InMemoryCrapScoring implements CrapScoring {
 

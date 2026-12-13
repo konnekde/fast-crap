@@ -1,21 +1,12 @@
 package tech.konnek.fastcrap.modules.scoring.internal.istanbul;
 
-import tech.konnek.fastcrap.modules.scoring.internal.Count;
-import tech.konnek.fastcrap.modules.scoring.internal.FileCoverage;
-import tech.konnek.fastcrap.modules.scoring.internal.Position;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.*;
 
 import java.io.IOException;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.nio.file.*;
+import java.util.*;
 
 /** One file of an Istanbul report: the keys the reader uses, read in any order. */
 final class Entry {

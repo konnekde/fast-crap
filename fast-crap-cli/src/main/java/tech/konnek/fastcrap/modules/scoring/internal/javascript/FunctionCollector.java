@@ -1,61 +1,41 @@
 package tech.konnek.fastcrap.modules.scoring.internal.javascript;
 
-import tech.konnek.fastcrap.modules.scoring.internal.Position;
-import tech.konnek.fastcrap.modules.scoring.internal.SameNameFunctions;
-import tech.konnek.fastcrap.modules.scoring.internal.SourceFunction;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 
 import org.antlr.v4.runtime.ParserRuleContext;
-import org.antlr.v4.runtime.Token;
-import org.antlr.v4.runtime.tree.ParseTree;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
+
+import static tech.konnek.fastcrap.modules.scoring.internal.FunctionScopes.*;
 
 final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
 
-    private static final Set<String> LOGICAL_ASSIGNMENTS = Set.of("&&=", "||=", "??=");
-
-    private static final String GET = "get ";
-
-    private static final String SET = "set ";
-
-    private final List<SourceFunction> found = new ArrayList<>();
-
-    private final String path;
-
-    private Frame frame;
-
-    private String classContainer;
-
-    private Assigned assigned;
+    private final FunctionScopes scopes;
 
     FunctionCollector(String path) {
         super();
-        this.path = path;
-        this.frame = new Frame(path, "");
-        this.classContainer = path;
+        this.scopes = new FunctionScopes(path, this::visit);
     }
 
     List<SourceFunction> functions() {
-        return SameNameFunctions.apart(found);
+        return scopes.functions();
     }
 
     @Override
     public Void visitFunctionDeclaration(JavaScriptParser.FunctionDeclarationContext ctx) {
-        return inFunction(ctx, frame.container, chained(ctx.identifier().getText()), ctx.formalParameterList(),
-                ctx.functionBody());
+        return scopes.inFunction(ctx, scopes.container(), scopes.chained(ctx.identifier().getText()),
+                ctx.formalParameterList(), ctx.functionBody());
     }
 
     @Override
     public Void visitAnonymousFunctionDecl(JavaScriptParser.AnonymousFunctionDeclContext ctx) {
-        return inUnnamedFunction(ctx, "$function", ctx.formalParameterList(), ctx.functionBody());
+        return scopes.inUnnamedFunction(ctx, FUNCTION, ctx.formalParameterList(), ctx.functionBody());
     }
 
     @Override
     public Void visitArrowFunction(JavaScriptParser.ArrowFunctionContext ctx) {
-        return inUnnamedFunction(ctx, "$arrow", ctx.arrowFunctionParameters(), ctx.arrowFunctionBody());
+        return scopes.inUnnamedFunction(ctx, ARROW, ctx.arrowFunctionParameters(), ctx.arrowFunctionBody());
     }
 
     @Override
@@ -78,25 +58,27 @@ final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
 
     @Override
     public Void visitExportDefaultDeclaration(JavaScriptParser.ExportDefaultDeclarationContext ctx) {
-        return named("default", false, ctx.singleExpression());
+        return named(DEFAULT_EXPORT, false, ctx.singleExpression());
     }
 
     @Override
     public Void visitFunctionProperty(JavaScriptParser.FunctionPropertyContext ctx) {
-        return inFunction(ctx, frame.container, chained(plain(ctx.propertyName().getText())),
+        return scopes.inFunction(ctx, scopes.container(), scopes.chained(plain(ctx.propertyName().getText())),
                 ctx.formalParameterList(), ctx.functionBody());
     }
 
     @Override
     public Void visitPropertyGetter(JavaScriptParser.PropertyGetterContext ctx) {
-        return inFunction(ctx, frame.container, chained(GET + plain(ctx.getter().classElementName().getText())),
-                null, ctx.functionBody());
+        return scopes.inFunction(ctx, scopes.container(),
+                scopes.chained(GET_PREFIX + plain(ctx.getter().classElementName().getText())), null,
+                ctx.functionBody());
     }
 
     @Override
     public Void visitPropertySetter(JavaScriptParser.PropertySetterContext ctx) {
-        return inFunction(ctx, frame.container, chained(SET + plain(ctx.setter().classElementName().getText())),
-                ctx.formalParameterArg(), ctx.functionBody());
+        return scopes.inFunction(ctx, scopes.container(),
+                scopes.chained(SET_PREFIX + plain(ctx.setter().classElementName().getText())), ctx.formalParameterArg(),
+                ctx.functionBody());
     }
 
     @Override
@@ -171,7 +153,7 @@ final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
 
     @Override
     public Void visitCaseBlock(JavaScriptParser.CaseBlockContext ctx) {
-        frame.complexity += caseTargets(ctx);
+        scopes.count(caseTargets(ctx));
         return visitChildren(ctx);
     }
 
@@ -200,7 +182,7 @@ final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
     }
 
     private Void counted(ParserRuleContext ctx) {
-        frame.complexity++;
+        scopes.count();
         return visitChildren(ctx);
     }
 
@@ -211,32 +193,27 @@ final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
 
     @Override
     public Void visitClassExpression(JavaScriptParser.ClassExpressionContext ctx) {
-        final Assigned name = assigned;
-        assigned = null;
-        if (ctx.identifier() != null) {
-            return inClass(ctx.identifier().getText(), ctx);
-        }
-        return inClass(name == null ? "$class@" + ctx.getStart().getLine() : name.simple, ctx);
+        return inClass(scopes.classSimple(ctx.identifier(), ctx), ctx);
     }
 
     @Override
     public Void visitClassElement(JavaScriptParser.ClassElementContext ctx) {
         if (ctx.methodDefinition() != null) {
-            return inFunction(ctx, classContainer, methodName(ctx.methodDefinition()),
+            return scopes.inFunction(ctx, scopes.classContainer(), methodName(ctx.methodDefinition()),
                     ctx.methodDefinition().formalParameterList(), ctx.methodDefinition().functionBody());
         }
         if (ctx.fieldDefinition() != null) {
             return field(ctx.fieldDefinition());
         }
-        return ctx.block() == null ? null : discarded("static", ctx.block());
+        return ctx.block() == null ? null : scopes.inStaticBlock(ctx.block());
     }
 
     private static String methodName(JavaScriptParser.MethodDefinitionContext ctx) {
         if (ctx.getter() != null) {
-            return GET + plain(ctx.getter().classElementName().getText());
+            return GET_PREFIX + plain(ctx.getter().classElementName().getText());
         }
         if (ctx.setter() != null) {
-            return SET + plain(ctx.setter().classElementName().getText());
+            return SET_PREFIX + plain(ctx.setter().classElementName().getText());
         }
         return plain(ctx.classElementName().getText());
     }
@@ -246,27 +223,13 @@ final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
             return null;
         }
         final String name = plain(ctx.classElementName().getText());
-        final Frame outer = frame;
-        frame = new Frame(classContainer, name);
-        named(name, true, ctx.initializer().singleExpression());
-        frame = outer;
-        return null;
-    }
-
-    private Void discarded(String name, ParseTree tree) {
-        final Frame outer = frame;
-        frame = new Frame(classContainer, name);
-        visit(tree);
-        frame = outer;
+        scopes.inFrame(scopes.classContainer(), name,
+                () -> named(name, true, ctx.initializer().singleExpression()));
         return null;
     }
 
     private Void named(String simple, boolean member, JavaScriptParser.SingleExpressionContext value) {
-        if (isUnnamedFunctionOrClass(value)) {
-            assigned = new Assigned(simple, member);
-        }
-        visit(value);
-        assigned = null;
+        scopes.named(simple, member, isUnnamedFunctionOrClass(value), value);
         return null;
     }
 
@@ -278,70 +241,7 @@ final class FunctionCollector extends JavaScriptParserBaseVisitor<Void> {
     }
 
     private Void inClass(String simple, ParserRuleContext ctx) {
-        final String outer = classContainer;
-        classContainer = path + "#" + simple;
-        visitChildren(ctx);
-        classContainer = outer;
+        scopes.inClass(scopes.under(simple), () -> visitChildren(ctx));
         return null;
-    }
-
-    private Void inUnnamedFunction(ParserRuleContext ctx, String kind, ParseTree parameters, ParseTree body) {
-        final Assigned name = assigned;
-        assigned = null;
-        if (name == null) {
-            return inFunction(ctx, frame.container, frame.name + kind + "@" + ctx.getStart().getLine(), parameters,
-                    body);
-        }
-        return name.member ? inFunction(ctx, classContainer, name.simple, parameters, body)
-                : inFunction(ctx, frame.container, chained(name.simple), parameters, body);
-    }
-
-    private Void inFunction(ParserRuleContext whole, String container, String name, ParseTree parameters,
-            ParseTree body) {
-        final Frame outer = frame;
-        if (parameters != null) {
-            frame = new Frame(container, name);
-            visit(parameters);
-        }
-        frame = new Frame(container, name);
-        visit(body);
-        found.add(new SourceFunction(container, name, display(container, name), position(whole.getStart()),
-                position(whole.getStop()), frame.complexity, path));
-        frame = outer;
-        return null;
-    }
-
-    private String display(String container, String name) {
-        return container + (container.equals(path) ? "#" : ".") + name;
-    }
-
-    private String chained(String name) {
-        return frame.name.isEmpty() ? name : frame.name + "." + name;
-    }
-
-    private static String plain(String text) {
-        final boolean quoted = text.length() > 1 && (text.charAt(0) == '\'' || text.charAt(0) == '"');
-        return quoted ? text.substring(1, text.length() - 1) : text;
-    }
-
-    private static Position position(Token token) {
-        return new Position(token.getLine(), token.getCharPositionInLine() + 1);
-    }
-
-    private record Assigned(String simple, boolean member) {
-    }
-
-    private static final class Frame {
-
-        private final String container;
-
-        private final String name;
-
-        private int complexity = 1;
-
-        Frame(String container, String name) {
-            this.container = container;
-            this.name = name;
-        }
     }
 }

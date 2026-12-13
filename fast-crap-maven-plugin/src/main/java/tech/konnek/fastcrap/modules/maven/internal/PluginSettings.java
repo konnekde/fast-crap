@@ -3,8 +3,7 @@ package tech.konnek.fastcrap.modules.maven.internal;
 import org.apache.maven.project.MavenProject;
 
 import java.io.File;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 record PluginSettings(MavenProject project, Double threshold, List<File> classesDirectories,
                       List<File> execFiles, String missingCoverage, String coverage, File htmlReport,

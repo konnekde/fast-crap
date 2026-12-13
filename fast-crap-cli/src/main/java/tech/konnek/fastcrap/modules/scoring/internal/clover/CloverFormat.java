@@ -1,23 +1,12 @@
 package tech.konnek.fastcrap.modules.scoring.internal.clover;
 
-import tech.konnek.fastcrap.modules.scoring.internal.Count;
-import tech.konnek.fastcrap.modules.scoring.internal.CoverageReader;
-import tech.konnek.fastcrap.modules.scoring.internal.FileCoverage;
-import tech.konnek.fastcrap.modules.scoring.internal.Position;
-import tech.konnek.fastcrap.modules.scoring.internal.UnreadableReport;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 
 import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.TreeMap;
+import java.util.*;
 
-import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.*;
 
 public final class CloverFormat implements CoverageReader {
 

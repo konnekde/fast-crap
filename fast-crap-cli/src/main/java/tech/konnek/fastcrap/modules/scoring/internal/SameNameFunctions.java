@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /** Tells functions that share a display name apart by the column they start in. */

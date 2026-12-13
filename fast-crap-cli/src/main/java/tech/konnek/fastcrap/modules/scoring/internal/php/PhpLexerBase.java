@@ -25,10 +25,7 @@ THE SOFTWARE.
 
 package tech.konnek.fastcrap.modules.scoring.internal.php;
 
-import org.antlr.v4.runtime.CharStream;
-import org.antlr.v4.runtime.CommonToken;
-import org.antlr.v4.runtime.Lexer;
-import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.*;
 
 import java.util.Set;
 

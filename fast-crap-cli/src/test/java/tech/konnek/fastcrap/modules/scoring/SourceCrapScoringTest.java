@@ -1,36 +1,22 @@
 package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.ScoreRows;
-import tech.konnek.fastcrap.modules.scoring.internal.FunctionLister;
-import tech.konnek.fastcrap.modules.scoring.internal.Parsing;
-import tech.konnek.fastcrap.modules.scoring.internal.SourceFunction;
-import tech.konnek.fastcrap.modules.scoring.internal.UnparseableSource;
-import tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptFunctions;
-import tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer;
-import tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
+import tech.konnek.fastcrap.modules.scoring.internal.typescript.*;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.*;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.time.Duration;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CountDownLatch;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
+import java.util.stream.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.method;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.stmt;
+import static org.junit.jupiter.api.Assertions.*;
+import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
 
 class SourceCrapScoringTest {
 
@@ -141,6 +127,34 @@ class SourceCrapScoringTest {
         assertEquals(12.0, summary.highest(), 1e-9);
         assertEquals(3.6, summary.crapLoad(), 1e-9);
         assertEquals(100.0 / 15, summary.percentAboveThreshold(), 1e-9);
+        assertEquals(List.of(), result.warnings());
+    }
+
+    @Test
+    void the_react_fixture_end_to_end(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.reactFixtureIn(dir);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(List.of("/src/Menu.tsx#Menu$arrow@11", "/src/Menu.tsx#Menu$arrow@19", "/src/Menu.tsx#Menu",
+                "/src/Badges.jsx#Badges", "/src/Menu.tsx#Menu$arrow@16", "/src/Badges.jsx#Badges$arrow@4",
+                "/src/List.tsx#List", "/src/List.tsx#List$arrow@5"),
+                result.scores().stream().map(score -> score.id().displayName().substring(dir.toString().length()))
+                        .toList());
+        assertEquals(List.of(2, 2, 5, 2, 1, 1, 1, 1),
+                result.scores().stream().map(MethodScore::complexity).toList());
+        final double[] expectedCoverage = {0.0, 0.0, 10.0 / 13, 1.0, 0.0, 1.0, 1.0, 1.0};
+        final double[] expectedCrap = {6.0, 6.0, 675.0 / 2197 + 5, 2.0, 2.0, 1.0, 1.0, 1.0};
+        for (int i = 0; i < expectedCrap.length; i++) {
+            assertEquals(expectedCoverage[i], result.scores().get(i).coverage(), 1e-9);
+            assertEquals(expectedCrap[i], result.scores().get(i).crap(), 1e-9);
+        }
+        final Summary summary = result.summary();
+        assertEquals(8, summary.methods());
+        assertEquals(3, summary.aboveThreshold());
+        assertEquals(6.0, summary.highest(), 1e-9);
+        assertEquals(4.8 + 15.0 / 13 + 1, summary.crapLoad(), 1e-9);
+        assertEquals(37.5, summary.percentAboveThreshold(), 1e-9);
         assertEquals(List.of(), result.warnings());
     }
 

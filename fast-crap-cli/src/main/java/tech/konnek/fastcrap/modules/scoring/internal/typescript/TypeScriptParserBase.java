@@ -1,16 +1,20 @@
 package tech.konnek.fastcrap.modules.scoring.internal.typescript;
 
+import tech.konnek.fastcrap.modules.scoring.internal.*;
+
 import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 
-import java.util.BitSet;
-import java.util.Set;
+import java.util.*;
 
 /**
- * All parser methods that used in grammar (n, notLineTerminator, etc.)
- * should start with lower case char similar to parser rules.
+ * The parser methods the TypeScript grammar calls from its predicates.
  */
-public abstract class TypeScriptParserBase extends Parser {
+public abstract class TypeScriptParserBase extends ScriptParserBase {
+
+    private static final ParserTokens TOKENS = new ParserTokens(TypeScriptParser.OpenBrace,
+            TypeScriptParser.CloseBrace, TypeScriptParser.Function_, TypeScriptParser.WhiteSpaces,
+            TypeScriptParser.LineTerminator, TypeScriptParser.MultiLineComment);
 
     private static final String READONLY = "readonly";
 
@@ -19,8 +23,6 @@ public abstract class TypeScriptParserBase extends Parser {
     private static final String DECLARE = "declare";
 
     private static final String TYPE = "type";
-
-    private static final String LINE_FEED = "\n";
 
     private static final int THIRD = 3;
 
@@ -39,21 +41,7 @@ public abstract class TypeScriptParserBase extends Parser {
     private final BitSet unclosedTypeArguments = new BitSet();
 
     public TypeScriptParserBase(TokenStream input) {
-        super(input);
-    }
-
-    /**
-     * Short form for next(String str)
-     */
-    protected boolean n(String str) {
-        return next(str);
-    }
-
-    /**
-     * Whether the next token value equals to @param str
-     */
-    protected boolean next(String str) {
-        return _input.LT(1).getText().equals(str);
+        super(input, TOKENS);
     }
 
     /**
@@ -61,7 +49,7 @@ public abstract class TypeScriptParserBase extends Parser {
      * {@code type A = ...} but not in {@code type = next();}.
      */
     protected boolean keywordBeforeName(String keyword) {
-        return next(keyword) && isName(_input.LT(2)) && _input.LT(2).getLine() == _input.LT(1).getLine();
+        return n(keyword) && isName(_input.LT(2)) && _input.LT(2).getLine() == _input.LT(1).getLine();
     }
 
     private static boolean isName(Token token) {
@@ -90,12 +78,12 @@ public abstract class TypeScriptParserBase extends Parser {
 
     /** Whether a member starts with the modifier and a member name follows it, as in {@code readonly id: string}. */
     protected boolean memberModifierAhead(String modifier) {
-        return next(modifier) && startsMemberName(_input.LT(2));
+        return n(modifier) && startsMemberName(_input.LT(2));
     }
 
     /** Whether the member is an accessor, as in {@code get total(): number}, and not a member named get. */
     protected boolean accessorAhead(String accessor) {
-        return next(accessor) && startsMemberName(_input.LT(2)) && _input.LT(2).getLine() == _input.LT(1).getLine();
+        return n(accessor) && startsMemberName(_input.LT(2)) && _input.LT(2).getLine() == _input.LT(1).getLine();
     }
 
     private static boolean startsMemberName(Token token) {
@@ -116,14 +104,14 @@ public abstract class TypeScriptParserBase extends Parser {
 
     /** Whether the member is an index signature, as in {@code readonly [key: string]: T}. */
     protected boolean indexSignatureAhead() {
-        final int bracket = next(READONLY) && _input.LT(2).getType() == TypeScriptParser.OpenBracket ? 2 : 1;
+        final int bracket = n(READONLY) && _input.LT(2).getType() == TypeScriptParser.OpenBracket ? 2 : 1;
         return _input.LT(bracket).getType() == TypeScriptParser.OpenBracket && isName(_input.LT(bracket + 1))
                 && _input.LT(bracket + 2).getType() == TypeScriptParser.Colon;
     }
 
     /** Whether a return type is an assertion, as in {@code asserts x is Cart} or {@code asserts x}. */
     protected boolean assertsAhead() {
-        return next("asserts") && (_input.LT(2).getType() == TypeScriptParser.This || isName(_input.LT(2)))
+        return n("asserts") && (_input.LT(2).getType() == TypeScriptParser.This || isName(_input.LT(2)))
                 && _input.LT(2).getLine() == _input.LT(1).getLine();
     }
 
@@ -135,7 +123,7 @@ public abstract class TypeScriptParserBase extends Parser {
 
     /** Whether {@code abstract} marks the class that follows it, and is no name used as a statement. */
     protected boolean abstractClassAhead() {
-        return next(ABSTRACT) && _input.LT(2).getType() == TypeScriptParser.Class;
+        return n(ABSTRACT) && _input.LT(2).getType() == TypeScriptParser.Class;
     }
 
     /** Whether the next word is a modifier of the class member after it, and no member of that name. */
@@ -147,7 +135,7 @@ public abstract class TypeScriptParserBase extends Parser {
     /** Whether {@code import type} comes before what is imported, and is no default import named type. */
     protected boolean typeImportAhead() {
         final Token after = _input.LT(2);
-        return next(TYPE) && switch (after.getType()) {
+        return n(TYPE) && switch (after.getType()) {
             case TypeScriptParser.OpenBrace, TypeScriptParser.Multiply -> true;
             case TypeScriptParser.From -> _input.LT(THIRD).getType() != TypeScriptParser.StringLiteral;
             default -> isName(after);
@@ -163,14 +151,14 @@ public abstract class TypeScriptParserBase extends Parser {
 
     /** Whether {@code export type} comes before a list or a star, and is no type alias. */
     protected boolean typeExportAhead() {
-        return next(TYPE) && (_input.LT(2).getType() == TypeScriptParser.OpenBrace
+        return n(TYPE) && (_input.LT(2).getType() == TypeScriptParser.OpenBrace
                 || _input.LT(2).getType() == TypeScriptParser.Multiply);
     }
 
     /** Whether {@code type} in an import list marks one name as a type, as in {@code { type A, b }}. */
     protected boolean typeModifierAhead() {
         final Token after = _input.LT(2);
-        return next(TYPE) && (isName(after) || after.getType() == TypeScriptParser.StringLiteral)
+        return n(TYPE) && (isName(after) || after.getType() == TypeScriptParser.StringLiteral)
                 && (after.getType() != TypeScriptParser.As || typeNamedAs());
     }
 
@@ -185,12 +173,12 @@ public abstract class TypeScriptParserBase extends Parser {
 
     /** Whether the statement is ambient, as in {@code declare const c: number;}, and not a name used as one. */
     protected boolean declareAhead() {
-        return next(DECLARE) && isIdentifierName(_input.LT(2)) && _input.LT(2).getLine() == _input.LT(1).getLine();
+        return n(DECLARE) && isIdentifierName(_input.LT(2)) && _input.LT(2).getLine() == _input.LT(1).getLine();
     }
 
     /** Whether the statement is a module named by a string, as in {@code declare module 'm' { }}. */
     protected boolean moduleOfStringAhead() {
-        return next("module") && _input.LT(2).getType() == TypeScriptParser.StringLiteral;
+        return n("module") && _input.LT(2).getType() == TypeScriptParser.StringLiteral;
     }
 
     /** Whether an object type is a mapped type: {@code { [K in keyof T]: T[K] }}, with its modifiers. */
@@ -213,7 +201,7 @@ public abstract class TypeScriptParserBase extends Parser {
 
     /** Whether the next token is the type operator, as in {@code keyof T}, with a type after it. */
     protected boolean typeOperatorAhead(String operator) {
-        return next(operator) && startsType(_input.LT(2));
+        return n(operator) && startsType(_input.LT(2));
     }
 
     private static boolean startsType(Token token) {
@@ -312,15 +300,6 @@ public abstract class TypeScriptParserBase extends Parser {
         };
     }
 
-    private boolean lineBreakBefore(Token token) {
-        for (int i = token.getTokenIndex() - 1; i >= 0 && _input.get(i).getChannel() == Lexer.HIDDEN; i--) {
-            if (_input.get(i).getText().contains(LINE_FEED)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static boolean isBinaryOperator(Token token) {
         return switch (token.getType()) {
             case TypeScriptParser.As, TypeScriptParser.In, TypeScriptParser.Instanceof, TypeScriptParser.And,
@@ -350,37 +329,4 @@ public abstract class TypeScriptParserBase extends Parser {
         };
     }
 
-    protected boolean notLineTerminator() {
-        return !lineTerminatorAhead();
-    }
-
-    protected boolean notOpenBraceAndNotFunction() {
-        int nextTokenType = _input.LT(1).getType();
-        return nextTokenType != TypeScriptParser.OpenBrace && nextTokenType != TypeScriptParser.Function_;
-    }
-
-    protected boolean closeBrace() {
-        return _input.LT(1).getType() == TypeScriptParser.CloseBrace;
-    }
-
-    /**
-     * Whether a line terminator, or a multi line comment that contains one, comes before the current token with
-     * at most whitespace between them.
-     */
-    protected boolean lineTerminatorAhead() {
-        final int index = getCurrentToken().getTokenIndex();
-        final Token before = tokenAt(index - 1);
-        return before != null && before.getChannel() == Lexer.HIDDEN
-                && breaksLine(before.getType() == TypeScriptParser.WhiteSpaces ? tokenAt(index - 2) : before);
-    }
-
-    private Token tokenAt(int index) {
-        return index < 0 ? null : _input.get(index);
-    }
-
-    private static boolean breaksLine(Token token) {
-        return token != null && (token.getType() == TypeScriptParser.LineTerminator
-                || token.getType() == TypeScriptParser.MultiLineComment
-                && (token.getText().contains("\r") || token.getText().contains(LINE_FEED)));
-    }
 }

@@ -294,7 +294,7 @@ privateIdentifier
     ;
 
 formalParameterList
-    : formalParameterArg (',' formalParameterArg)* (',' lastFormalParameterArg)?
+    : formalParameterArg (',' formalParameterArg)* (',' lastFormalParameterArg | ',')?
     | lastFormalParameterArg
     ;
 
@@ -399,6 +399,7 @@ singleExpression
     | Import '.' identifier                                                # ImportMetaExpression
     | singleExpression templateStringLiteral                               # TemplateStringExpression // ECMAScript 6
     | yieldStatement                                                       # YieldExpression          // ECMAScript 6
+    | jsxElement                                                           # JsxExpression
     | This                                                                 # ThisExpression
     | identifier                                                           # IdentifierExpression
     | Super                                                                # SuperExpression
@@ -406,6 +407,27 @@ singleExpression
     | arrayLiteral                                                         # ArrayLiteralExpression
     | objectLiteral                                                        # ObjectLiteralExpression
     | '(' expressionSequence ')'                                           # ParenthesizedExpression
+    ;
+
+jsxElement
+    : JsxOpen JsxName jsxAttribute* JsxSelfClose
+    | JsxOpen JsxName? jsxAttribute* JsxClose jsxChild* JsxClosingTagOpen JsxName? JsxClose
+    ;
+
+jsxAttribute
+    : JsxName (JsxEquals jsxAttributeValue)?
+    | JsxOpenBrace Ellipsis singleExpression JsxCloseBrace
+    ;
+
+jsxAttributeValue
+    : JsxString
+    | JsxOpenBrace singleExpression JsxCloseBrace
+    ;
+
+jsxChild
+    : JsxText
+    | jsxElement
+    | JsxOpenBrace Ellipsis? singleExpression? JsxCloseBrace
     ;
 
 initializer

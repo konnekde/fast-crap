@@ -5,24 +5,17 @@ import tech.konnek.fastcrap.ScoreRows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.*;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.*;
+import java.util.stream.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.method;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.stmt;
+import static org.junit.jupiter.api.Assertions.*;
+import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
 
 class PhpScoringTest {
 

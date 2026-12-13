@@ -4,15 +4,13 @@ import tech.konnek.fastcrap.ScoreRows;
 
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.*;
 
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.method;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.stmt;
+import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
 
 class SourceCoverageTest {
 

@@ -1,16 +1,9 @@
 package tech.konnek.fastcrap.modules.reports.internal;
 
 import tech.konnek.fastcrap.FixedResult;
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.ReportsFactory;
+import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.reports.internal.html.HtmlReportFile;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -21,19 +14,13 @@ import org.xml.sax.InputSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Optional;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class FileReportsTest {
 

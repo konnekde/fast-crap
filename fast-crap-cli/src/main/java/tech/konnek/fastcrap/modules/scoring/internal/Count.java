@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public record Count(Position at, long hits) {
 

@@ -57,6 +57,7 @@ CloseBracket               : ']';
 OpenParen                  : '(';
 CloseParen                 : ')';
 OpenBrace                  : '{' {this.processOpenBrace();};
+JsxCloseBrace              : '}' {this.isInJsxExpression()}? {this.processJsxCloseBrace();} -> popMode;
 TemplateCloseBrace         : '}' {this.isInTemplateString()}? // Break lines here to ensure proper transformation by Go/transformGrammar.py
                                                                   {this.processTemplateCloseBrace();} -> popMode;
 CloseBrace                 : '}' {this.processCloseBrace();};
@@ -83,6 +84,7 @@ Hashtag                    : '#';
 RightShiftArithmetic       : '>>';
 LeftShiftArithmetic        : '<<';
 RightShiftLogical          : '>>>';
+JsxOpen                    : '<' {this.isJsxTagPossible()}? {this.startJsxTree();} -> pushMode(JSX_TAG);
 LessThan                   : '<';
 MoreThan                   : '>';
 LessThanEquals             : '<=';
@@ -124,7 +126,7 @@ BooleanLiteral: 'true' | 'false';
 /// Numeric Literals
 
 DecimalLiteral:
-    DecimalIntegerLiteral '.' [0-9] [0-9_]* ExponentPart?
+    DecimalIntegerLiteral '.' ([0-9] [0-9_]*)? ExponentPart?
     | '.' [0-9] [0-9_]* ExponentPart?
     | DecimalIntegerLiteral ExponentPart?
 ;
@@ -225,7 +227,25 @@ mode TEMPLATE;
 
 BackTickInside                : '`' -> type(BackTick), popMode;
 TemplateStringStartExpression : '${' {this.processTemplateOpenBrace();} -> pushMode(DEFAULT_MODE);
-TemplateStringAtom            : ~[`];
+TemplateStringAtom            : '\\' . | ~[`\\];
+
+mode JSX_TAG;
+
+JsxTagWhiteSpaces : [\t\r\n\u000B\u000C\u0020\u00A0\u2028\u2029]+ -> channel(HIDDEN);
+JsxTagComment     : ('/*' .*? '*/' | '//' ~[\r\n\u2028\u2029]*) -> channel(HIDDEN);
+JsxName           : IdentifierStart (IdentifierPart | [-.:])*;
+JsxString         : '"' ~["]* '"' | '\'' ~[']* '\'';
+JsxSelfClose      : '/>' {this.endSelfClosingJsxTag();};
+JsxClose          : [>] {this.endJsxTag();};
+JsxEquals         : [=];
+JsxOpenBrace      : [{] {this.processJsxOpenBrace();} -> pushMode(DEFAULT_MODE);
+
+mode JSX_TEXT;
+
+JsxText            : ~[<>{}]+;
+JsxClosingTagOpen  : '</' {this.startJsxClosingTag();} -> mode(JSX_TAG);
+JsxChildOpen       : '<' {this.startJsxChildTag();} -> type(JsxOpen), mode(JSX_TAG);
+JsxChildOpenBrace  : [{] {this.processJsxOpenBrace();} -> type(JsxOpenBrace), pushMode(DEFAULT_MODE);
 
 // Fragment rules
 

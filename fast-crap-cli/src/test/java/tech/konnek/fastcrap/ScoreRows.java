@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap;
 
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 public final class ScoreRows {
 

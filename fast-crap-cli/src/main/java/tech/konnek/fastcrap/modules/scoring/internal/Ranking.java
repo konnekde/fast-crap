@@ -1,12 +1,8 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
-import java.util.Comparator;
-import java.util.List;
+import java.util.*;
 
 final class Ranking {
 

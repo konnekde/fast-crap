@@ -1,21 +1,10 @@
 package tech.konnek.fastcrap.modules.cli.internal;
 
 import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.scoring.ClassFilter;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
-import tech.konnek.fastcrap.modules.scoring.SourceScoringRequest;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 record Arguments(ScoringTarget target, ReportFiles files) {
 

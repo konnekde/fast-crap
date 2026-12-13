@@ -2,32 +2,21 @@ package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.ScoreRows;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.*;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.PrintStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
+import java.util.*;
+import java.util.concurrent.atomic.*;
+import java.util.function.Supplier;
+import java.util.stream.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class JavaScriptScoringTest {
 
@@ -55,6 +44,169 @@ class JavaScriptScoringTest {
         assertEquals(Map.of(dir.resolve("src/one.js") + "#one", 1, dir.resolve("src/two.js") + "#two", 1),
                 project.score(30.0).scores().stream()
                         .collect(Collectors.toMap(score -> score.id().displayName(), MethodScore::complexity)));
+    }
+
+    @Test
+    void a_jsx_file_is_read(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/one.jsx", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.THIN_COVERAGE).score(30.0);
+
+        assertEquals(1, result.scores().size());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.jsx") + "#one").coverage());
+    }
+
+    @Test
+    void two_components_in_two_jsx_files_are_parsed(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir)
+                .file("src/one.jsx", "function One() { return <div/>; }\n").istanbul(IstanbulProject.THIN_COVERAGE)
+                .file("src/two.jsx", "function Two() { return <div/>; }\n").istanbul(IstanbulProject.THIN_COVERAGE);
+
+        assertEquals(Map.of(dir.resolve("src/one.jsx") + "#One", 1, dir.resolve("src/two.jsx") + "#Two", 1),
+                project.score(30.0).scores().stream()
+                        .collect(Collectors.toMap(score -> score.id().displayName(), MethodScore::complexity)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("comparisons")
+    void a_comparison_stays_a_comparison(String label, String statement, int expected, @TempDir Path dir)
+            throws Exception {
+        assertEquals(Map.of("#f", expected), complexities(dir, js(
+                "function f(a, b, c, d, from, to, of, n, x, as, async, let) {", statement, "}")));
+    }
+
+    static Stream<Arguments> comparisons() {
+        return Stream.of(
+                Arguments.of("a name and a number", "return a < b;", 1),
+                Arguments.of("no space after the sign", "x = a <b ? c : d;", 2),
+                Arguments.of("two comparisons in a condition", "if (a < b && c > d) {}", 3),
+                Arguments.of("a name that is a keyword elsewhere: from", "while (from < to) {}", 2),
+                Arguments.of("a name that is a keyword elsewhere: of", "if (of < n) {}", 2),
+                Arguments.of("a name that is a keyword elsewhere: as", "if (as < 3) {}", 2),
+                Arguments.of("a name that is a keyword elsewhere: async", "while (async < n) {}", 2),
+                Arguments.of("a name that is a keyword in strict code only: let", "if (let < 2) {}", 2),
+                Arguments.of("a binary literal", "return 0b1 < x;", 1),
+                Arguments.of("a BigInt", "return 10n < x;", 1),
+                Arguments.of("a template", "return `a` < b;", 1));
+    }
+
+    @Test
+    void an_html_comment_stays_a_comment(@TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#f", 1, "#g", 1), complexities(dir, js(
+                "function f() { return 1; }",
+                "<!-- c -->",
+                "function g() { return 2; }")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("jsxSyntax")
+    void jsx_syntax_parses(String label, String[] body, Map<String, Integer> expected, @TempDir Path dir)
+            throws Exception {
+        final String[] lines = Stream.concat(Stream.concat(Stream.of("function f(a, b, h, k, xs) {"), Stream.of(body)),
+                Stream.of("}")).toArray(String[]::new);
+
+        assertEquals(expected, complexities(dir, "src/a.jsx", js(lines)));
+    }
+
+    static Stream<Arguments> jsxSyntax() {
+        return Stream.concat(JsxFamilies.families(), Stream.of(
+                JsxFamilies.jsx("a closing tag is no regex", JsxFamilies.F,
+                        "const r = <b>x</b>; const d = a / b / c;",
+                        "const e = <X a={b}/> / 2 / 3;",
+                        "const g = <X {...a} /> / 2 / 3;"),
+                JsxFamilies.jsx("mismatched tags", JsxFamilies.F, "const a = <a></b>;")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#componentNames")
+    void components_are_named_like_functions(String label, String source, Map<String, Integer> expected,
+            @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, "src/a.jsx", source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#complexity")
+    void jsx_adds_nothing_and_its_expressions_count_as_usual(String label, String[] body,
+            Map<String, Integer> expected, @TempDir Path dir) throws Exception {
+        final String[] lines = Stream.concat(Stream.concat(Stream.of("function f(a, b, xs) {"), Stream.of(body)),
+                Stream.of("}")).toArray(String[]::new);
+
+        assertEquals(expected, complexities(dir, "src/a.jsx", js(lines)));
+    }
+
+    private static ScoringResult scoreBeside(Path dir, String file, String source) throws Exception {
+        return IstanbulProject.at(dir).file("src/one.jsx", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.THIN_COVERAGE).file(file, source).istanbul().score(30.0);
+    }
+
+    private static String notParsedWarning(Path dir, String file, String position, String reason) {
+        return "fast-crap: cannot parse " + dir.resolve(file) + ":" + position + " (" + reason
+                + "); scored as 10 x the threshold -- exclude it with --exclude";
+    }
+
+    @Test
+    void a_jsx_syntax_error_is_one_row_and_the_other_files_are_scored(@TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBeside(dir, "src/broken.jsx", js("function f() { return <div>; }"));
+
+        final MethodScore broken = ScoreRows.row(result, dir.resolve("src/broken.jsx") + " (not parsed)");
+        assertEquals(0, broken.complexity());
+        assertEquals(0.0, broken.coverage());
+        assertEquals(300.0, broken.crap());
+        assertEquals(List.of(notParsedWarning(dir, "src/broken.jsx", "1:30", "token recognition error at: '}'")),
+                result.warnings());
+        assertEquals(2, result.scores().size());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.jsx") + "#one").coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#malformed")
+    void malformed_jsx_is_one_not_parsed_row(String label, String source, String position, String reason,
+            String reasonInTypeScript, @TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBeside(dir, "src/broken.jsx", source);
+
+        assertEquals(List.of(notParsedWarning(dir, "src/broken.jsx", position, reason)), result.warnings());
+        assertEquals(0, ScoreRows.row(result, dir.resolve("src/broken.jsx") + " (not parsed)").complexity());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.jsx") + "#one").coverage());
+    }
+
+    @Test
+    void five_hundred_nested_jsx_elements_parse(@TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBeside(dir, "src/deep.jsx", JsxFamilies.nestedElements(500));
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(1, result.scores().size());
+        assertEquals(1, ScoreRows.row(result, dir.resolve("src/one.jsx") + "#one").complexity());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tech.konnek.fastcrap.modules.scoring.JsxFamilies#tooDeep")
+    void jsx_nested_more_than_five_hundred_levels_is_one_not_parsed_row(String label, String source,
+            String position, @TempDir Path dir) throws Exception {
+        final ScoringResult result = scoreBeside(dir, "src/deep.jsx", source);
+
+        assertEquals(List.of(notParsedWarning(dir, "src/deep.jsx", position, "nested more than 500 levels deep")),
+                result.warnings());
+        assertEquals(1, ScoreRows.row(result, dir.resolve("src/one.jsx") + "#one").complexity());
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.jsx") + "#one").coverage());
+    }
+
+    private static final int LARGE_JSX_FILE_BOUND_MS = 700;
+
+    @Test
+    void a_large_jsx_file_lexes_in_linear_time(@TempDir Path dir) throws Exception {
+        complexities(dir.resolve("warm"), "src/a.jsx", JsxFamilies.componentBlock(0));
+        final String source = IntStream.range(0, JsxFamilies.COMPONENT_BLOCKS).mapToObj(JsxFamilies::componentBlock)
+                .collect(Collectors.joining());
+
+        final Map<String, Integer> rows = assertTimeout(Duration.ofMillis(LARGE_JSX_FILE_BOUND_MS),
+                () -> complexities(dir, "src/b.jsx", source));
+
+        assertEquals(JsxFamilies.COMPONENT_BLOCKS * JsxFamilies.FUNCTIONS_PER_COMPONENT_BLOCK, rows.size());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"src/a.js", "src/a.mjs", "src/a.cjs"})
+    void jsx_is_read_in_every_javascript_extension(String file, @TempDir Path dir) throws Exception {
+        assertEquals(Map.of("#A", 1), complexities(dir, file, js("const A = () => <div/>;")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -185,7 +337,10 @@ class JavaScriptScoringTest {
                         "    }",
                         "    return A;",
                         "}"),
-                        Map.of("#f", 1)));
+                        Map.of("#f", 1)),
+                Arguments.of("a function in a static block is a row under the class", js(
+                        "class A { static { run(() => 1); } }"),
+                        Map.of("#A.static$arrow@1", 1)));
     }
 
     @Test
@@ -203,6 +358,71 @@ class JavaScriptScoringTest {
                 "const half = big / 2 / 1;",
                 "const found = /ab+c/gi.test('abc');",
                 "export function f() { return half; }")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("syntaxFromRealCode")
+    void syntax_found_in_real_code_parses(String label, String source, Map<String, Integer> expected,
+            @TempDir Path dir) throws Exception {
+        assertEquals(expected, complexities(dir, source));
+    }
+
+    static Stream<Arguments> syntaxFromRealCode() {
+        return Stream.of(
+                Arguments.of("a trailing comma after the last parameter", js(
+                        "function f(",
+                        "  a,",
+                        "  b,",
+                        ") { return a; }"), PARSED),
+                Arguments.of("a number with a trailing dot", js(
+                        "const t = 0.;",
+                        "function f(a) { return a.mul( 2. ).sub( 1. ); }"), PARSED),
+                Arguments.of("an escaped backtick in a template", js(
+                        "function f(y) { return `\\`x\\` is ${y}`; }"), PARSED),
+                Arguments.of("an escaped dollar brace in a template", js(
+                        "function f(a) { return `\\${${a}}`; }"), PARSED),
+                Arguments.of("an escaped backtick in a template inside new in a returned arrow", js(
+                        "function f(parser) {",
+                        "  return (expr) => parser.add(new W(`\\`webpackIgnore\\` expected: ${String(expr)}.`, "
+                                + "parser.loc(expr)));",
+                        "}"), Map.of("#f", 1, "#f$arrow@2", 1)),
+                Arguments.of("an escaped backtick in a template argument of new on its own line", js(
+                        "function f(name) {",
+                        "  const e = new W(",
+                        "    `A worker with \\`type: \"classic\"\\` can't load \"${name}\"; keep it whole.`",
+                        "  );",
+                        "}"), PARSED),
+                Arguments.of("an escaped backtick beside an expression holding a comment and parentheses", js(
+                        "function f(log, name, args) {",
+                        "  log.info(",
+                        "    `${name} uses internals (\\`this.${",
+                        "      /** @type {string} */ (args[0])",
+                        "    }\\`). The build works.`",
+                        "  );",
+                        "}"), PARSED),
+                Arguments.of("an escaped backtick around an expression in an arrow template", js(
+                        "function f(missing) {",
+                        "  return missing.map(",
+                        "    (m) => `Compiler dependency \\`${m}\\` not found.`",
+                        "  );",
+                        "}"), Map.of("#f", 1, "#f$arrow@3", 1)),
+                Arguments.of("an escaped backtick in a template on several lines in a conditional argument", js(
+                        "function f(src, flag) {",
+                        "  return new Function(",
+                        "    \"a\",",
+                        "    flag",
+                        "      ? `// a long object of \\`toEstreeObject\\` that was never read",
+                        "// a plugin's \\`delete\\` replaces a child's accessor`",
+                        "      : \"\",",
+                        "    src",
+                        "  );",
+                        "}"), Map.of("#f", 2)),
+                Arguments.of("an escaped backtick in a template thrown in an async arrow", js(
+                        "async function f(names) {",
+                        "  await Promise.all(names.map(async (name) => {",
+                        "    throw new Error(`\"${name}\" cannot be used with the \\`--plugin\\` option`);",
+                        "  }));",
+                        "}"), Map.of("#f", 1, "#f$arrow@2", 1)));
     }
 
     @Test
@@ -260,8 +480,7 @@ class JavaScriptScoringTest {
     }
 
     private static String notParsedWarning(Path dir, String position, String reason) {
-        return "fast-crap: cannot parse " + dir.resolve("src/deep.js") + ":" + position + " (" + reason
-                + "); scored as 10 x the threshold -- exclude it with --exclude";
+        return notParsedWarning(dir, "src/deep.js", position, reason);
     }
 
     @Test
@@ -356,6 +575,114 @@ class JavaScriptScoringTest {
                 () -> complexities(dir, source));
 
         assertEquals(LARGE_FILE_BLOCKS * FUNCTIONS_PER_ZOD_SHAPED_BLOCK, rows.size());
+    }
+
+    private static String variedExpression(Random random, int depth) {
+        final int n = random.nextInt(100);
+        final Supplier<String> inner = () -> variedExpression(random, depth + 1);
+        return switch (random.nextInt(depth < 3 ? 16 : 5)) {
+            case 0 -> "a" + n;
+            case 1 -> String.valueOf(n);
+            case 2 -> "'s" + n + "'";
+            case 3 -> "`t${a" + n + "}x`";
+            case 4 -> "a" + n + ".b" + n;
+            case 5 -> "a" + n + "(" + inner.get() + ")";
+            case 6 -> "(x" + n + ") => " + inner.get();
+            case 7 -> "(x" + n + ") => { return " + inner.get() + "; }";
+            case 8 -> "{ k" + n + ": " + inner.get() + ", ...a" + n + " }";
+            case 9 -> "[" + inner.get() + ", " + inner.get() + "]";
+            case 10 -> inner.get() + " ? " + inner.get() + " : " + inner.get();
+            case 11 -> "new C" + n + "(" + inner.get() + ")";
+            case 12 -> "a" + n + "?.b(" + inner.get() + ")";
+            case 13 -> inner.get() + " || " + inner.get();
+            case 14 -> "await a" + n;
+            default -> "a" + n + "[" + inner.get() + "]";
+        };
+    }
+
+    private static String variedStatement(Random random, int depth) {
+        final int n = random.nextInt(100);
+        final String indent = "  ".repeat(depth + 2);
+        final Supplier<String> block = () -> IntStream.range(0, 1 + random.nextInt(3))
+                .mapToObj(i -> indent + "  " + variedStatement(random, depth + 1) + "\n").collect(Collectors.joining());
+        return switch (random.nextInt(depth < 4 ? 11 : 6)) {
+            case 0 -> "const v" + n + " = " + variedExpression(random, 0) + ";";
+            case 1 -> "a" + n + "(" + variedExpression(random, 0) + ");";
+            case 2 -> "a" + n + ".b" + n + " = " + variedExpression(random, 0) + ";";
+            case 3 -> "return " + variedExpression(random, 0) + ";";
+            case 4 -> "const { a" + n + ", b" + n + " } = " + variedExpression(random, 0) + ";";
+            case 5 -> "throw new Error(" + variedExpression(random, 0) + ");";
+            case 6 -> "if (" + variedExpression(random, 0) + ") {\n" + block.get() + indent + "}";
+            case 7 -> "for (const x" + n + " of " + variedExpression(random, 0) + ") {\n" + block.get() + indent + "}";
+            case 8 -> "while (" + variedExpression(random, 0) + ") {\n" + block.get() + indent + "}";
+            case 9 -> "try {\n" + block.get() + indent + "} catch (e) {\n" + block.get() + indent + "}";
+            default -> "switch (" + variedExpression(random, 0) + ") {\n" + indent + "  case " + n + ": {\n"
+                    + block.get() + indent + "  }\n" + indent + "}";
+        };
+    }
+
+    private static final int VARIED_METHODS = 60;
+
+    @Test
+    void a_class_of_varied_methods_parses_within_its_bound(@TempDir Path dir) throws Exception {
+        complexities(dir.resolve("warm"), "src/a.js", IstanbulProject.THIN_SOURCE);
+        final Random random = new Random(7);
+        final String source = IntStream.range(0, VARIED_METHODS)
+                .mapToObj(i -> "  m" + i + "(a, b) {\n"
+                        + IntStream.range(0, 8).mapToObj(line -> "    " + variedStatement(random, 1) + "\n")
+                                .collect(Collectors.joining())
+                        + "  }\n")
+                .collect(Collectors.joining("", "class Big extends Base {\n", "}\n"));
+
+        final Map<String, Integer> rows = assertTimeout(Duration.ofMillis(SLOW_SHAPE_BOUND_MS),
+                () -> complexities(dir, "src/b.js", source));
+
+        assertEquals(VARIED_METHODS, rows.keySet().stream().filter(name -> name.matches("#Big\\.m\\d+")).count());
+    }
+
+    private static final int REJECTED_FILE_BOUND_MS = 300;
+
+    @Test
+    void a_large_file_the_fast_pass_rejects_parses_within_its_bound(@TempDir Path dir) throws Exception {
+        final String rejected = "new (a())(b);\n";
+        complexities(dir.resolve("warm"), zodShaped(0) + rejected);
+        final String source = IntStream.range(0, LARGE_FILE_BLOCKS).mapToObj(JavaScriptScoringTest::zodShaped)
+                .collect(Collectors.joining()) + rejected;
+
+        final Map<String, Integer> rows = assertTimeout(Duration.ofMillis(REJECTED_FILE_BOUND_MS),
+                () -> complexities(dir, source));
+
+        assertEquals(LARGE_FILE_BLOCKS * FUNCTIONS_PER_ZOD_SHAPED_BLOCK, rows.size());
+    }
+
+    private static String callbacksNested(String target, int depth) {
+        return target + " = function () {\n"
+                + IntStream.range(0, depth).mapToObj(i -> "subscribe(this, { next: (v" + i + ") => {\n")
+                        .collect(Collectors.joining())
+                + "x();\n" + "} });\n".repeat(depth) + "};\n";
+    }
+
+    private static final int SLOW_SHAPE_BOUND_MS = 2000;
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("slowShapes")
+    void a_slow_shape_parses_within_its_bound(String label, String source, int expectedRows, @TempDir Path dir)
+            throws Exception {
+        complexities(dir.resolve("warm"), "src/a.js", IstanbulProject.THIN_SOURCE);
+
+        final Map<String, Integer> rows = assertTimeout(Duration.ofMillis(SLOW_SHAPE_BOUND_MS),
+                () -> complexities(dir, "src/b.js", source));
+
+        assertEquals(expectedRows, rows.size());
+        assertEquals(List.of(), rows.keySet().stream().filter(name -> name.contains("not parsed")).toList());
+    }
+
+    static Stream<Arguments> slowShapes() {
+        return Stream.of(
+                Arguments.of("a function assigned to a property, with callbacks nested six deep",
+                        callbacksNested("Observable.prototype.buffer", 6), 7),
+                Arguments.of("a function assigned to an index, with callbacks nested five deep",
+                        callbacksNested("Observable.prototype[buffer]", 5), 6));
     }
 
     @Test
@@ -530,7 +857,13 @@ class JavaScriptScoringTest {
                 Arguments.of("a regular expression after a closing brace on the next line", "if (x) {}\n/re/.test(y);",
                         Map.of("#f", 2)),
                 Arguments.of("a slash inside a character class", "return /[/]/.test(s);", PARSED),
-                Arguments.of("an escaped slash", "return /\\//.test(s);", PARSED));
+                Arguments.of("an escaped slash", "return /\\//.test(s);", PARSED),
+                Arguments.of("a division after a member named of", "return o.of / 2 / 3;", PARSED),
+                Arguments.of("a division after a member named from", "return o.from / 2 / 3;", PARSED),
+                Arguments.of("a division after a member named like a keyword", "return o.in / 2 / 3;", PARSED),
+                Arguments.of("a regular expression in an optional call", "return a?.(/x/);", Map.of("#f", 2)),
+                Arguments.of("a tag in an optional call", "return a?.(<b/>);", Map.of("#f", 2)),
+                Arguments.of("a regular expression in an optional index", "return a?.[/x/];", Map.of("#f", 2)));
     }
 
     @ParameterizedTest(name = "{0}")

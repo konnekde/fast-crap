@@ -2,26 +2,17 @@ package tech.konnek.fastcrap.modules.reports.internal.xml;
 
 import tech.konnek.fastcrap.modules.reports.ReportFiles;
 import tech.konnek.fastcrap.modules.reports.internal.ReportFile;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
-import java.io.IOException;
-import java.io.Writer;
+import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
-import java.time.LocalDateTime;
+import java.nio.file.*;
+import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.util.Collections;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
-import javax.xml.stream.XMLOutputFactory;
-import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.*;
 
 public final class Crap4jXmlReportFile implements ReportFile {
 

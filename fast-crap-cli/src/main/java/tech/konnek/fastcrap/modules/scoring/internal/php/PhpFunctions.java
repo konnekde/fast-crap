@@ -1,9 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring.internal.php;
 
-import tech.konnek.fastcrap.modules.scoring.internal.FunctionLister;
-import tech.konnek.fastcrap.modules.scoring.internal.Parsing;
-import tech.konnek.fastcrap.modules.scoring.internal.SourceFunction;
-import tech.konnek.fastcrap.modules.scoring.internal.UnparseableSource;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 
 import java.time.Duration;
 import java.util.List;

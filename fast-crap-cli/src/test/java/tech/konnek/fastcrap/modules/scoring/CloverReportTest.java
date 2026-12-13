@@ -2,28 +2,19 @@ package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.ScoreRows;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.*;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Locale;
+import java.nio.file.*;
+import java.util.*;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.method;
-import static tech.konnek.fastcrap.modules.scoring.PhpProject.stmt;
+import static org.junit.jupiter.api.Assertions.*;
+import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
 
 class CloverReportTest {
 

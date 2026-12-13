@@ -1,11 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
-import tech.konnek.fastcrap.modules.scoring.CrapScoring;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.jacoco.core.analysis.IMethodCoverage;
 import org.objectweb.asm.tree.MethodNode;

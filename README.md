@@ -431,8 +431,8 @@ coverage 0.
 ## PHP, JavaScript and TypeScript
 
 PHP is scored from the Clover XML report PHPUnit writes and the `.php` sources it names;
-JavaScript and TypeScript from the Istanbul `coverage-final.json` and the `.js`, `.mjs`, `.cjs`
-and `.ts`, `.mts`, `.cts` sources it names. The sources are parsed with ANTLR grammars, so
+JavaScript and TypeScript from the Istanbul `coverage-final.json` and the `.js`, `.mjs`, `.cjs`,
+`.jsx` and `.ts`, `.mts`, `.cts`, `.tsx` sources it names. The sources are parsed with ANTLR grammars, so
 neither PHP nor Node is needed to score.
 
 ```text
@@ -502,12 +502,22 @@ JavaScript:
 - Lines end at `\n`, `\r\n` and `\r` (U+2028 and U+2029 are not line ends). Babel-based and V8
   providers count those two characters differently, so a source that contains them can have its
   counts attributed a line off.
+- React: `.jsx` files are read, and JSX is read in every JavaScript extension (`.js`, `.mjs`, `.cjs`
+  too). A `<` where an expression starts is a tag (elements, fragments, attributes, `{...}`
+  children and spread); after an operand it stays a comparison (`a < b`, `x++ < y`). JSX adds
+  nothing to the complexity, its `{...}` expressions count as usual (`{open && <Menu />}` is one
+  decision), and a component is named like any function (`src/Menu.jsx#Menu`, an inline handler
+  `src/Menu.jsx#Menu$arrow@11`). Text in JSX is no code.
 - A regular expression after a `)` (`if (x) /re/.test(y)`) and HTML comments (`<!--`) are not
-  parsed; such a file is a `(not parsed)` row. Excluded with `--exclude`, it is left out.
+  parsed; such a file is a `(not parsed)` row. Excluded with `--exclude`, it is left out. So is
+  JSX that is not well formed: a closing tag that does not match, a bare `>` or `}` in JSX
+  text, or more than 500 levels of nested elements.
+- A `[` that starts a line right after an expression (a member index or a new statement) can make
+  parsing slow; a file that takes longer than 10 s is a `(not parsed)` row.
 - The Jackson streaming parser reads the report; it is bundled in the `-all` jar under
   `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
 
-TypeScript (`.ts`, `.mts`, `.cts`) is scored like JavaScript, with the rows, names and complexity
+TypeScript (`.ts`, `.mts`, `.cts`, `.tsx`) is scored like JavaScript, with the rows, names and complexity
 above, plus:
 
 - A `.d.ts` file has no rows. Overload signatures, abstract methods, interface members and
@@ -522,9 +532,16 @@ above, plus:
 - Not parsed (a `(not parsed)` row; leave the file out with `--exclude`): a nested generic closed
   by `>>=` (`let v: Array<Array<number>>= [];` -- write a space before the `=`), a regular
   expression after a `)` or `!` (`if (x) /re/.test(y);`, `if (ok) !/re/.test(s);`). `let` is
-  always a keyword, as in strict mode. A `.tsx` file is skipped with a warning.
+  always a keyword, as in strict mode.
+- A `.tsx` file is read with JSX (as above, typed: `<Select<Item> items={items} />` and
+  `useState<Item | null>(null)` parse). As in `tsc`, JSX is read only in `.tsx`: in a `.ts`,
+  `.mts` or `.cts` file `<div />` is not parsed, and a `<T>x` cast is read only there. In a `.tsx`
+  file a generic arrow function takes the comma form, `<T,>(p: P<T>) => ...`, as `tsc` asks;
+  a `<T>x` cast and a `<T>(x) => x` arrow are read as JSX and make the file a `(not parsed)` row;
+  `<T = X>(...)`, `<_,>(...)`, `<$,>(...)` and `<const T,>(...)` arrows parse, as in `tsc`.
 - A `[` that starts a line right after an expression (a member index or a new statement) can make
-  parsing slow; a file that takes longer than 10 s is a `(not parsed)` row.
+  parsing slow; a file that takes longer than 10 s is a `(not parsed)` row. The same holds for
+  JavaScript.
 
 ## How it works inside
 
@@ -592,16 +609,29 @@ Third-party code:
   (c) 2019 Student Main. The license text stays in the grammar files' headers. Local changes:
   `import.meta` is an expression; `&&=` and `||=` are tokens and assignment operators; the predicates
   of `HashBangLine` and `TemplateCloseBrace` stand after the characters they test, so that ANTLR
-  caches the lexer's start state; the two base classes have a `package` line and are otherwise
-  unchanged.
+  caches the lexer's start state; JSX is read: `JavaScriptLexer.g4` has the `JsxOpen`, `JsxCloseBrace`
+  rules and the `JSX_TAG` and `JSX_TEXT` modes, `JavaScriptParser.g4` the `jsxElement`, `jsxAttribute`,
+  `jsxAttributeValue` and `jsxChild` rules; the two base classes have a `package` line, keep the JSX
+  mode switch and the operand check (a token after `.` or `?.`, `of`, `from`, every number form and a
+  closing tag end an operand) in the shared classes `ScriptLexerBase` and `ScriptParserBase`, and are
+  otherwise unchanged; a trailing comma after the last formal parameter is allowed
+  (`formalParameterList` in `JavaScriptParser.g4`); a number may end in a dot (`2.`,
+  `DecimalLiteral`); and a backslash in a template takes the character after it
+  (`TemplateStringAtom`), so an escaped backtick and an escaped `${` stay in the template.
 - The TypeScript grammar (`TypeScriptLexer.g4`, `TypeScriptParser.g4`) and `TypeScriptLexerBase.java`,
   `TypeScriptParserBase.java` derive from the JavaScript grammar above
   ([antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/javascript/javascript)
   at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, the same copyright lines, kept in
   the grammar files' headers), with fast-crap's TypeScript type layer added. They inherit the
-  JavaScript patches above; the TypeScript-only lexer changes are that a non-null `!` and a keyword
-  used as a name (`o.of / 2`) end an operand, so the `/` after them is a division, and that `>>` and
-  `>>>` are not tokens, so nested type arguments close one `>` at a time.
+  JavaScript patches above, JSX included (a generic tag, `<Select<Item> />`, is one raw
+  `JsxTypeArguments` token); the TypeScript-only lexer changes are that a non-null `!` ends an
+  operand, so the `/` after it is a division, that a `.tsx` file reads a `<` as a tag unless type
+  parameters (`<T,>`, `<T = X>`, `<const T,>`, `<T extends U>`) or a type (after `as`, `satisfies`,
+  `function`, `new`, in a type alias, or where a generic function type or a call signature follows)
+  follow, that `>>` and `>>>` are not tokens, so nested type arguments close one `>` at a time, and
+  that a `<<` is two `<` where it opens type arguments whose first type is a generic function type
+  (`Array<<T>(x: T) => T>`; `LeftShiftArithmetic` in `TypeScriptLexer.g4`), and that a number may end
+  in a dot (`2.`).
 - The Jackson streaming parser (`jackson-core`, Apache License 2.0), bundled in the `-all` jar under
   `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
 - The ANTLR 4 runtime (BSD 3-Clause), bundled in the `-all` jar under

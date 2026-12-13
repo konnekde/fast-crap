@@ -1,20 +1,11 @@
 package tech.konnek.fastcrap.modules.scoring.internal.istanbul;
 
-import tech.konnek.fastcrap.modules.scoring.internal.CoverageReader;
-import tech.konnek.fastcrap.modules.scoring.internal.FileCoverage;
-import tech.konnek.fastcrap.modules.scoring.internal.UnreadableReport;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParseException;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.*;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 public final class IstanbulFormat implements CoverageReader {
 

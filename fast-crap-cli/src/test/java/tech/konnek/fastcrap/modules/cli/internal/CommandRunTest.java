@@ -1,43 +1,23 @@
 package tech.konnek.fastcrap.modules.cli.internal;
 
-import tech.konnek.fastcrap.FixtureBuild;
-import tech.konnek.fastcrap.Jars;
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
-import tech.konnek.fastcrap.modules.reports.ReportsFactory;
-import tech.konnek.fastcrap.modules.scoring.ClassFilter;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.IstanbulProject;
-import tech.konnek.fastcrap.modules.scoring.PhpProject;
-import tech.konnek.fastcrap.modules.scoring.ScoringFactory;
-import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.SourceScoringRequest;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.*;
+import tech.konnek.fastcrap.modules.reports.*;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.*;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.PrintStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.time.Clock;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class CommandRunTest {
 
@@ -414,6 +394,19 @@ class CommandRunTest {
     @Test
     void end_to_end_one_javascript_function_exits_zero(@TempDir Path dir) throws Exception {
         final Path report = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.THIN_COVERAGE).writeReport();
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",
+                dir.resolve("x.html").toString());
+
+        assertEquals(0, exit);
+        assertTrue(text(out).contains("Scored 1 methods: 0 above the threshold (0.0%), highest 1.0, CRAP load 0.0"));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void end_to_end_one_jsx_component_exits_zero(@TempDir Path dir) throws Exception {
+        final Path report = IstanbulProject.at(dir).file("src/one.jsx", "function One() { return <div/>; }\n")
                 .istanbul(IstanbulProject.THIN_COVERAGE).writeReport();
 
         final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",

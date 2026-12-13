@@ -1,62 +1,43 @@
 package tech.konnek.fastcrap.modules.scoring.internal.javascript;
 
+import tech.konnek.fastcrap.modules.scoring.internal.*;
+
 import org.antlr.v4.runtime.*;
+import org.antlr.v4.runtime.atn.ATN;
 
 /**
- * All parser methods that used in grammar (n, notLineTerminator, etc.)
- * should start with lower case char similar to parser rules.
+ * The parser methods the JavaScript grammar calls from its predicates.
  */
-public abstract class JavaScriptParserBase extends Parser {
+public abstract class JavaScriptParserBase extends ScriptParserBase {
+
+    private static final ParserTokens TOKENS = new ParserTokens(JavaScriptParser.OpenBrace,
+            JavaScriptParser.CloseBrace, JavaScriptParser.Function_, JavaScriptParser.WhiteSpaces,
+            JavaScriptParser.LineTerminator, JavaScriptParser.MultiLineComment);
+
+    private static final int CONTINUE_LOOP = 1;
+
+    private static final int EXIT_LOOP = 2;
 
     public JavaScriptParserBase(TokenStream input) {
-        super(input);
+        super(input, TOKENS);
     }
 
     /**
-     * Short form for next(String str)
+     * Which way the operator loop after an expression goes without lookahead: a call or an index on the same line
+     * continues it, the arguments of {@code new} end it, anything else is left to the prediction.
      */
-    protected boolean n(String str) {
-        return next(str);
+    protected int operatorLoopAlternative(ParserRuleContext operand) {
+        return switch (_input.LA(1)) {
+            case JavaScriptParser.OpenBracket -> notLineTerminator() ? CONTINUE_LOOP : ATN.INVALID_ALT_NUMBER;
+            case JavaScriptParser.OpenParen -> parenthesisAlternative(operand);
+            default -> ATN.INVALID_ALT_NUMBER;
+        };
     }
 
-    /**
-     * Whether the next token value equals to @param str
-     */
-    protected boolean next(String str) {
-        return _input.LT(1).getText().equals(str);
-    }
-
-    protected boolean notLineTerminator() {
-        return !lineTerminatorAhead();
-    }
-
-    protected boolean notOpenBraceAndNotFunction() {
-        int nextTokenType = _input.LT(1).getType();
-        return nextTokenType != JavaScriptParser.OpenBrace && nextTokenType != JavaScriptParser.Function_;
-    }
-
-    protected boolean closeBrace() {
-        return _input.LT(1).getType() == JavaScriptParser.CloseBrace;
-    }
-
-    /**
-     * Whether a line terminator, or a multi line comment that contains one, comes before the current token with
-     * at most whitespace between them.
-     */
-    protected boolean lineTerminatorAhead() {
-        final int index = getCurrentToken().getTokenIndex();
-        final Token before = tokenAt(index - 1);
-        return before != null && before.getChannel() == Lexer.HIDDEN
-                && breaksLine(before.getType() == JavaScriptParser.WhiteSpaces ? tokenAt(index - 2) : before);
-    }
-
-    private Token tokenAt(int index) {
-        return index < 0 ? null : _input.get(index);
-    }
-
-    private static boolean breaksLine(Token token) {
-        return token != null && (token.getType() == JavaScriptParser.LineTerminator
-                || token.getType() == JavaScriptParser.MultiLineComment
-                && (token.getText().contains("\r") || token.getText().contains("\n")));
+    private int parenthesisAlternative(ParserRuleContext operand) {
+        if (operand.getParent() instanceof JavaScriptParser.NewExpressionContext) {
+            return EXIT_LOOP;
+        }
+        return notLineTerminator() ? CONTINUE_LOOP : ATN.INVALID_ALT_NUMBER;
     }
 }

@@ -1,15 +1,11 @@
 package tech.konnek.fastcrap.modules.scoring.internal.php;
 
-import tech.konnek.fastcrap.modules.scoring.internal.Position;
-import tech.konnek.fastcrap.modules.scoring.internal.SameNameFunctions;
-import tech.konnek.fastcrap.modules.scoring.internal.SourceFunction;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 
-import org.antlr.v4.runtime.ParserRuleContext;
-import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.ParseTree;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 final class FunctionCollector extends PhpParserBaseVisitor<Void> {
 

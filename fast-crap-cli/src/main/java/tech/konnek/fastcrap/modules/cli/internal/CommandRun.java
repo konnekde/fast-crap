@@ -1,12 +1,7 @@
 package tech.konnek.fastcrap.modules.cli.internal;
 
-import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.RunMode;
-import tech.konnek.fastcrap.modules.scoring.CrapScoring;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.SourceScoring;
+import tech.konnek.fastcrap.modules.reports.*;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import java.io.PrintStream;
 import java.util.List;

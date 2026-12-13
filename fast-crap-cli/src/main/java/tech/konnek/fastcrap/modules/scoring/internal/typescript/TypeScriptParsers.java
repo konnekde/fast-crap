@@ -1,11 +1,7 @@
 package tech.konnek.fastcrap.modules.scoring.internal.typescript;
 
-import org.antlr.v4.runtime.BailErrorStrategy;
-import org.antlr.v4.runtime.ParserRuleContext;
-import org.antlr.v4.runtime.TokenStream;
-import org.antlr.v4.runtime.atn.DecisionState;
-import org.antlr.v4.runtime.atn.ParserATNSimulator;
-import org.antlr.v4.runtime.atn.StarLoopEntryState;
+import org.antlr.v4.runtime.*;
+import org.antlr.v4.runtime.atn.*;
 
 import java.util.Arrays;
 

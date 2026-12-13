@@ -4,15 +4,11 @@ import tech.konnek.fastcrap.modules.scoring.internal.FunctionLister;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * A small JavaScript project in a temporary directory: sources written as given, one hand-written
@@ -33,6 +29,8 @@ public final class IstanbulProject {
 
     private static final List<String> TYPESCRIPT_FIXTURE_SOURCES =
             List.of("src/cart.ts", "src/format.ts", "src/shape.ts");
+
+    private static final List<String> REACT_FIXTURE_SOURCES = List.of("src/Menu.tsx", "src/List.tsx", "src/Badges.jsx");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -66,6 +64,10 @@ public final class IstanbulProject {
 
     public static IstanbulProject typescriptFixtureIn(Path dir) throws IOException {
         return fixtureIn(dir, "typescript", TYPESCRIPT_FIXTURE_SOURCES);
+    }
+
+    public static IstanbulProject reactFixtureIn(Path dir) throws IOException {
+        return fixtureIn(dir, "react", REACT_FIXTURE_SOURCES);
     }
 
     private static IstanbulProject fixtureIn(Path dir, String resources, List<String> sources) throws IOException {

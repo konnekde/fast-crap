@@ -1,10 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring;
 
-import tech.konnek.fastcrap.modules.scoring.internal.BytecodeCrapScoring;
-import tech.konnek.fastcrap.modules.scoring.internal.CoverageReaders;
-import tech.konnek.fastcrap.modules.scoring.internal.FunctionLister;
-import tech.konnek.fastcrap.modules.scoring.internal.FunctionListers;
-import tech.konnek.fastcrap.modules.scoring.internal.SourceCrapScoring;
+import tech.konnek.fastcrap.modules.scoring.internal.*;
 import tech.konnek.fastcrap.modules.scoring.internal.clover.CloverFormat;
 import tech.konnek.fastcrap.modules.scoring.internal.istanbul.IstanbulFormat;
 import tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptFunctions;
