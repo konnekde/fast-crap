@@ -132,7 +132,7 @@ Java 21 or newer.
 |---|---|---|
 | `--classes <dir or jar>` | yes | compiled classes to score |
 | `--exec <file>` | yes, merged | a JaCoCo coverage file |
-| `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report or an Istanbul `coverage-final.json`, instead of `--classes` and `--exec` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
+| `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report, a Cobertura XML report or an Istanbul `coverage-final.json`, instead of `--classes` and `--exec` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
 | `--threshold <number>` | no | **required**, above 0 -- there is no default |
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
 | `--json <file>` | no | also write the JSON report there |
@@ -451,7 +451,22 @@ npx nyc --reporter=json npm test
 java -jar fast-crap-cli-<version>-all.jar --coverage-report coverage/coverage-final.json --threshold 30
 ```
 
-A Clover report and an Istanbul report can be given in one run.
+A team whose pipeline already writes Cobertura XML can score from that file instead, for PHP,
+JavaScript and TypeScript; PHPUnit and the `cobertura` reporters of Vitest, Jest, c8 and nyc write it:
+
+```text
+phpunit --coverage-cobertura build/cobertura.xml
+npx vitest run --coverage --coverage.reporter=cobertura
+npx jest --coverage --coverageReporters=cobertura
+npx c8 --reporter=cobertura npm test
+npx nyc --reporter=cobertura npm test
+java -jar fast-crap-cli-<version>-all.jar --coverage-report build/cobertura.xml --threshold 30
+```
+
+A Cobertura report counts lines, not statements, so each Cobertura report gives one warning on the
+error stream, before the header: `fast-crap: build/cobertura.xml is a Cobertura report, which has no
+statements; its files are scored by line coverage`. Clover, Cobertura and Istanbul reports can be
+given in one run.
 
 - `--coverage-report` replaces `--classes` and `--exec`; a run gives either those two or one or
   more reports, never both. Several reports naming the same file are added up. Each report is
@@ -476,6 +491,24 @@ A Clover report and an Istanbul report can be given in one run.
   function with no statements is 1.0 when it was called, else 0.0.
 - A function whose call count in the report is 0 scores 0% coverage, whatever its statements
   say. A function called at least once is scored by its statements.
+
+Cobertura:
+
+- The report is recognised by its root `coverage` whose first child is `sources` or `packages`;
+  a `DOCTYPE` (istanbul-reports writes one naming a DTD URL) is ignored and nothing is fetched.
+- Each `<class filename>` is joined to the `<sources><source>` entries in order and the first
+  path that exists is used; a relative `<source>`, or a `filename` with no `<sources>`, is read
+  from the working directory.
+- The statements of a function are the `<line>`s of its class's `<lines>` that it holds; a
+  `<method>`'s lines only give its call count: its first `<line>`. A function with 0 hits scores
+  0%, whatever its lines say. A `<line>` with `branch="true"` counts as a line; branch data is not
+  read.
+- Lines carry no columns, so a line's count goes to every innermost function that holds the line.
+  Three limits follow, and the Istanbul `coverage-final.json` avoids them for JavaScript and
+  TypeScript: an outer one-line function that holds a nested one gets no count and scores 0%;
+  functions that start on one line share the line's call; and a method whose every line holds a
+  nested function (a PHP `return fn ($x) => $x;` as its only line) scores 0%, because its first
+  line, the call, goes to the nested function.
 
 JavaScript:
 

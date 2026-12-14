@@ -12,7 +12,7 @@ public final class IstanbulFormat implements CoverageReader {
     private static final JsonFactory FACTORY = new JsonFactory();
 
     @Override
-    public Optional<List<FileCoverage>> read(byte[] report) throws UnreadableReport {
+    public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
         try (JsonParser json = FACTORY.createParser(report)) {
             if (!startsObject(json)) {
                 return Optional.empty();
@@ -21,7 +21,7 @@ public final class IstanbulFormat implements CoverageReader {
             if (files.isPresent() && json.nextToken() != null) {
                 throw new IOException("unexpected content after the top-level object");
             }
-            return files;
+            return files.map(CoverageFiles::ofStatements);
         } catch (IOException e) {
             throw new UnreadableReport(e.getMessage());
         }

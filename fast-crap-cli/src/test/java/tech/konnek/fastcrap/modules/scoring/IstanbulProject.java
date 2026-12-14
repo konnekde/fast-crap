@@ -38,6 +38,8 @@ public final class IstanbulProject {
 
     private final Map<String, Object> entries = new LinkedHashMap<>();
 
+    private final List<String> classes = new ArrayList<>();
+
     private Path current;
 
     private IstanbulProject(Path dir) {
@@ -70,15 +72,30 @@ public final class IstanbulProject {
         return fixtureIn(dir, "react", REACT_FIXTURE_SOURCES);
     }
 
+    public static IstanbulProject coberturaFixtureIn(Path dir) throws IOException {
+        final IstanbulProject project = fixtureSourcesIn(dir, "javascript", FIXTURE_SOURCES);
+        project.writeCoberturaReport(template("javascript", "cobertura.xml.template", dir));
+        return project;
+    }
+
     private static IstanbulProject fixtureIn(Path dir, String resources, List<String> sources) throws IOException {
+        final IstanbulProject project = fixtureSourcesIn(dir, resources, sources);
+        project.writeReport(template(resources, "coverage-final.json.template", dir));
+        return project;
+    }
+
+    private static IstanbulProject fixtureSourcesIn(Path dir, String resources, List<String> sources)
+            throws IOException {
         final IstanbulProject project = at(dir);
         for (String path : sources) {
             project.file(path, resource("/" + resources + "/" + path));
         }
-        project.writeReport(new String(resource("/" + resources + "/coverage-final.json.template"),
-                StandardCharsets.UTF_8)
-                .replace("${root}", dir.toAbsolutePath().toString()));
         return project;
+    }
+
+    private static String template(String resources, String name, Path dir) throws IOException {
+        return new String(resource("/" + resources + "/" + name), StandardCharsets.UTF_8)
+                .replace("${root}", dir.toAbsolutePath().toString());
     }
 
     private static byte[] resource(String name) throws IOException {
@@ -154,8 +171,30 @@ public final class IstanbulProject {
         return Map.of("line", line, "column", column);
     }
 
+    public IstanbulProject cobertura(String... coberturaClasses) {
+        classes.addAll(List.of(coberturaClasses));
+        return this;
+    }
+
     public Path report() {
         return dir.resolve("coverage/coverage-final.json");
+    }
+
+    public Path coberturaReport() {
+        return dir.resolve("build/cobertura.xml");
+    }
+
+    public Path writeCobertura() throws IOException {
+        return writeCoberturaReport(CoberturaXml.document(CoberturaXml.sources(dir.toString()), classes));
+    }
+
+    public Path writeCoberturaReport(String content) throws IOException {
+        Files.createDirectories(coberturaReport().getParent());
+        return Files.writeString(coberturaReport(), content, StandardCharsets.UTF_8);
+    }
+
+    public ScoringResult scoreCobertura(double threshold) throws IOException, InvalidInput {
+        return scoreReports(threshold, writeCobertura());
     }
 
     public Path writeReport() throws IOException {

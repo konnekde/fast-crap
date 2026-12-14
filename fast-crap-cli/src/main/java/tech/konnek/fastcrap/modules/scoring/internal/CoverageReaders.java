@@ -12,9 +12,9 @@ public final class CoverageReaders implements CoverageReader {
     }
 
     @Override
-    public Optional<List<FileCoverage>> read(byte[] report) throws UnreadableReport {
+    public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
         for (CoverageReader format : formats) {
-            final Optional<List<FileCoverage>> files = format.read(report);
+            final Optional<CoverageFiles> files = format.read(report);
             if (files.isPresent()) {
                 return files;
             }

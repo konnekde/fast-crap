@@ -2,6 +2,7 @@ package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.modules.scoring.internal.*;
 import tech.konnek.fastcrap.modules.scoring.internal.clover.CloverFormat;
+import tech.konnek.fastcrap.modules.scoring.internal.cobertura.CoberturaFormat;
 import tech.konnek.fastcrap.modules.scoring.internal.istanbul.IstanbulFormat;
 import tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptFunctions;
 import tech.konnek.fastcrap.modules.scoring.internal.php.PhpFunctions;
@@ -31,7 +32,7 @@ public final class ScoringFactory {
     }
 
     static SourceScoring sourceScoring(FunctionLister lister) {
-        return new SourceCrapScoring(new CoverageReaders(List.of(new CloverFormat(), new IstanbulFormat())),
-                lister);
+        return new SourceCrapScoring(new CoverageReaders(List.of(new CloverFormat(), new IstanbulFormat(),
+                new CoberturaFormat())), lister);
     }
 }

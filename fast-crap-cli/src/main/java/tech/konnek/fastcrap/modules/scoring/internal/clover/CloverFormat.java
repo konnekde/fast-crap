@@ -2,7 +2,6 @@ package tech.konnek.fastcrap.modules.scoring.internal.clover;
 
 import tech.konnek.fastcrap.modules.scoring.internal.*;
 
-import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -10,41 +9,23 @@ import javax.xml.stream.*;
 
 public final class CloverFormat implements CoverageReader {
 
-    private static final XMLInputFactory FACTORY = factory();
-
     private static final String FILE = "file";
 
-    private static XMLInputFactory factory() {
-        final XMLInputFactory factory = XMLInputFactory.newFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        return factory;
-    }
-
     @Override
-    public Optional<List<FileCoverage>> read(byte[] report) throws UnreadableReport {
-        if (!startsWithAnElement(report)) {
+    public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
+        if (!SecureXml.startsWithAnElement(report)) {
             return Optional.empty();
         }
         try {
-            final XMLStreamReader xml = FACTORY.createXMLStreamReader(new ByteArrayInputStream(report));
+            final XMLStreamReader xml = SecureXml.open(report);
             try {
-                return isClover(xml) ? Optional.of(files(xml)) : Optional.empty();
+                return isClover(xml) ? Optional.of(CoverageFiles.ofStatements(files(xml))) : Optional.empty();
             } finally {
                 xml.close();
             }
         } catch (XMLStreamException | NumberFormatException e) {
             throw new UnreadableReport(e.getMessage());
         }
-    }
-
-    private static boolean startsWithAnElement(byte[] report) {
-        for (byte next : report) {
-            if (!Character.isWhitespace(next)) {
-                return next == '<';
-            }
-        }
-        return false;
     }
 
     private static boolean isClover(XMLStreamReader xml) throws XMLStreamException {

@@ -9,3 +9,10 @@ the functions V8 reports, so the arrow callbacks inside Cart.total are not in fn
 
 To run it by hand: npm install, then npx vitest run --coverage --coverage.reporter=json, then give
 coverage/coverage-final.json to fast-crap with --coverage-report.
+
+cobertura.xml.template is the real output of the same Vitest run with the Cobertura reporter (2026-12-14):
+
+  npm ci, then: npx vitest run --coverage --coverage.reporter=cobertura
+
+It writes coverage/cobertura-coverage.xml with the istanbul-reports Cobertura writer (the one Jest, nyc and c8
+use). The directory of the run (/work) is replaced by ${root} as above.

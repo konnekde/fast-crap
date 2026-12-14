@@ -18,6 +18,7 @@ import java.util.*;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static tech.konnek.fastcrap.modules.scoring.CoberturaXml.*;
 
 class CommandRunTest {
 
@@ -389,6 +390,21 @@ class CommandRunTest {
         assertEquals(0, exit);
         assertTrue(text(out).contains("Scored 1 methods: 0 above the threshold (0.0%), highest 1.0, CRAP load 0.0"));
         assertEquals("", text(err));
+    }
+
+    @Test
+    void end_to_end_one_php_method_from_a_cobertura_report_exits_zero_with_the_warning(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)));
+        final Path report = project.writeCobertura();
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",
+                dir.resolve("x.html").toString());
+
+        assertEquals(0, exit);
+        assertTrue(text(out).contains("Scored 1 methods: 0 above the threshold (0.0%), highest 1.0, CRAP load 0.0"));
+        assertEquals(lineCoverageWarning(report) + "\n", text(err));
     }
 
     @Test

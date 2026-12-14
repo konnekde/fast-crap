@@ -35,6 +35,8 @@ public final class PhpProject {
 
     private final List<String> files = new ArrayList<>();
 
+    private final List<String> classes = new ArrayList<>();
+
     private Path current;
 
     private PhpProject(Path dir) {
@@ -46,13 +48,28 @@ public final class PhpProject {
     }
 
     public static PhpProject fixtureIn(Path dir) throws IOException {
+        final PhpProject project = fixtureSourcesIn(dir);
+        project.writeReport(template("clover.xml.template", dir));
+        return project;
+    }
+
+    public static PhpProject coberturaFixtureIn(Path dir) throws IOException {
+        final PhpProject project = fixtureSourcesIn(dir);
+        project.writeCoberturaReport(template("cobertura.xml.template", dir));
+        return project;
+    }
+
+    private static PhpProject fixtureSourcesIn(Path dir) throws IOException {
         final PhpProject project = at(dir);
         for (String path : FIXTURE_SOURCES) {
             project.file(path, resource("/php/" + path));
         }
-        project.writeReport(new String(resource("/php/clover.xml.template"), StandardCharsets.UTF_8)
-                .replace("${root}", dir.toAbsolutePath().toString()));
         return project;
+    }
+
+    private static String template(String name, Path dir) throws IOException {
+        return new String(resource("/php/" + name), StandardCharsets.UTF_8)
+                .replace("${root}", dir.toAbsolutePath().toString());
     }
 
     private static byte[] resource(String name) throws IOException {
@@ -96,8 +113,34 @@ public final class PhpProject {
         return this;
     }
 
+    public PhpProject cobertura(String... coberturaClasses) {
+        classes.addAll(List.of(coberturaClasses));
+        return this;
+    }
+
     public Path report() {
         return dir.resolve("build/clover.xml");
+    }
+
+    public Path coberturaReport() {
+        return dir.resolve("build/cobertura.xml");
+    }
+
+    public Path writeCobertura() throws IOException {
+        return writeCobertura(CoberturaXml.sources(dir.toString()));
+    }
+
+    public Path writeCobertura(String sources) throws IOException {
+        return writeCoberturaReport(CoberturaXml.document(sources, classes));
+    }
+
+    public Path writeCoberturaReport(String content) throws IOException {
+        Files.createDirectories(coberturaReport().getParent());
+        return Files.writeString(coberturaReport(), content, StandardCharsets.UTF_8);
+    }
+
+    public ScoringResult scoreCobertura(double threshold) throws IOException, InvalidInput {
+        return scoreReports(threshold, writeCobertura());
     }
 
     public Path writeReportNamed(String name) throws IOException {

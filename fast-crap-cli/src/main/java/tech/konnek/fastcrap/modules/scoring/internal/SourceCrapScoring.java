@@ -12,6 +12,9 @@ public final class SourceCrapScoring implements SourceScoring {
 
     private static final int NOT_PARSED_FACTOR = 10;
 
+    private static final String LINE_COVERAGE_WARNING = "fast-crap: %s is a Cobertura report, which has no "
+            + "statements; its files are scored by line coverage";
+
     private final CoverageReader coverage;
 
     private final FunctionLister lister;
@@ -23,8 +26,8 @@ public final class SourceCrapScoring implements SourceScoring {
 
     @Override
     public ScoringResult score(SourceScoringRequest request) throws InvalidInput {
-        final CoverageSet set = read(request.coverageReports());
         final List<String> warnings = new ArrayList<>();
+        final CoverageSet set = read(request.coverageReports(), warnings);
         final List<MethodScore> scores = new ArrayList<>();
         for (FileCoverage file : set.files()) {
             scores.addAll(scores(file, set.reportOf(file), request.threshold(), warnings));
@@ -36,15 +39,19 @@ public final class SourceCrapScoring implements SourceScoring {
         return Ranking.result(scores, request.threshold(), request.coverage(), warnings);
     }
 
-    private CoverageSet read(List<Path> reports) throws InvalidInput {
+    private CoverageSet read(List<Path> reports, List<String> warnings) throws InvalidInput {
         final CoverageSet set = new CoverageSet();
         for (Path report : reports) {
-            set.add(report, files(report));
+            final CoverageFiles read = files(report);
+            if (read.lineOnly()) {
+                warnings.add(LINE_COVERAGE_WARNING.formatted(report));
+            }
+            set.add(report, read.files());
         }
         return set;
     }
 
-    private List<FileCoverage> files(Path report) throws InvalidInput {
+    private CoverageFiles files(Path report) throws InvalidInput {
         final byte[] bytes = bytes(report);
         if (new String(bytes, StandardCharsets.ISO_8859_1).isBlank()) {
             throw new InvalidInput("fast-crap: %s is empty; run the tests again".formatted(report));

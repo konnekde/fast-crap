@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Real output of PHPUnit 13.5.2 on PHP 8.4.28 with PCOV 1.0.12 (coverage-cobertura option) over src/, the run of the Clover template. The directory of the run is replaced by a placeholder the test fills in. -->
+<coverage line-rate="0.5" branch-rate="0" lines-covered="7" lines-valid="14" branches-covered="0" branches-valid="0" complexity="12" version="0.4" timestamp="1797252894">
+  <sources>
+    <source>${root}/src</source>
+  </sources>
+  <packages>
+    <package name="Broken.php" line-rate="0" branch-rate="0" complexity="0">
+      <classes/>
+    </package>
+    <package name="Service/Parser.php" line-rate="0.63636363636364" branch-rate="0" complexity="10">
+      <classes>
+        <class name="App\Service\Parser" filename="Service/Parser.php" line-rate="0.63636363636364" branch-rate="0" complexity="10">
+          <methods>
+            <method name="parse" signature="array $tokens" line-rate="0.5" branch-rate="0" complexity="4">
+              <lines>
+                <line number="10" hits="1"/>
+                <line number="11" hits="1"/>
+                <line number="12" hits="0"/>
+                <line number="13" hits="0"/>
+                <line number="15" hits="0"/>
+                <line number="17" hits="1"/>
+              </lines>
+            </method>
+            <method name="kind" signature="int $n" line-rate="1" branch-rate="0" complexity="4">
+              <lines>
+                <line number="23" hits="1"/>
+                <line number="24" hits="1"/>
+                <line number="25" hits="1"/>
+              </lines>
+            </method>
+            <method name="mapper" signature="" line-rate="1" branch-rate="0" complexity="1">
+              <lines>
+                <line number="31" hits="1"/>
+              </lines>
+            </method>
+            <method name="doubler" signature="" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="36" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="10" hits="1"/>
+            <line number="11" hits="1"/>
+            <line number="12" hits="0"/>
+            <line number="13" hits="0"/>
+            <line number="15" hits="0"/>
+            <line number="17" hits="1"/>
+            <line number="23" hits="1"/>
+            <line number="24" hits="1"/>
+            <line number="25" hits="1"/>
+            <line number="31" hits="1"/>
+            <line number="36" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="helpers.php" line-rate="0" branch-rate="0" complexity="2">
+      <classes>
+        <class name="helpers.php" filename="helpers.php" line-rate="0" branch-rate="0" complexity="2">
+          <methods>
+            <method name="App\format_price" signature="format_price(float $amount, string $currency): string" line-rate="0" branch-rate="0" complexity="2">
+              <lines>
+                <line number="6" hits="0"/>
+                <line number="7" hits="0"/>
+                <line number="9" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="6" hits="0"/>
+            <line number="7" hits="0"/>
+            <line number="9" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

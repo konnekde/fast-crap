@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.stream.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static tech.konnek.fastcrap.modules.scoring.CoberturaXml.*;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
 
 class SourceCrapScoringTest {
@@ -40,6 +41,18 @@ class SourceCrapScoringTest {
         assertEquals(1, result.summary().methods());
         assertEquals(0, result.summary().aboveThreshold());
         assertEquals(List.of(), result.warnings());
+    }
+
+    @Test
+    void a_cobertura_report_warns_once_per_report(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .file("src/B.php", "<?php\nnamespace App;\nclass B {\n    function go() { return 1; }\n}\n")
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)),
+                        coberturaClass("src/B.php", coberturaMethod("go", hit(4, 1)), hit(4, 1)));
+
+        final ScoringResult result = project.scoreCobertura(30.0);
+
+        assertEquals(List.of(lineCoverageWarning(project.coberturaReport())), result.warnings());
     }
 
     @Test
@@ -72,6 +85,32 @@ class SourceCrapScoringTest {
     }
 
     @Test
+    void the_php_fixture_end_to_end_from_cobertura(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.coberturaFixtureIn(dir);
+
+        final ScoringResult result = project.scoreReports(5.0, project.coberturaReport());
+
+        // Against the Clover row: PHPUnit names no Broken.php, and mapper and doubler hold only the line of their
+        // closure, which goes to the closure, so mapper scores 0.0 (CRAP 2.0, not 1.0).
+        assertEquals(List.of("App\\Service\\Parser::parse", "App\\format_price", "App\\Service\\Parser::kind",
+                "App\\Service\\Parser::doubler", "App\\Service\\Parser::doubler$arrow@36",
+                "App\\Service\\Parser::mapper", "App\\Service\\Parser::mapper$closure@31"),
+                result.scores().stream().map(score -> score.id().displayName()).toList());
+        assertEquals(List.of(6.0, 6.0, 3.0, 2.0, 2.0, 2.0, 1.0),
+                result.scores().stream().map(MethodScore::crap).toList());
+        assertEquals(List.of(4, 2, 3, 1, 1, 1, 1), result.scores().stream().map(MethodScore::complexity).toList());
+        assertEquals(List.of(0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+                result.scores().stream().map(MethodScore::coverage).toList());
+        final Summary summary = result.summary();
+        assertEquals(7, summary.methods());
+        assertEquals(2, summary.aboveThreshold());
+        assertEquals(6.0, summary.highest(), 1e-9);
+        assertEquals(2.0 + 4.0 / 5 + 2.0 + 2.0 / 5, summary.crapLoad(), 1e-9);
+        assertEquals(100.0 * 2 / 7, summary.percentAboveThreshold(), 1e-9);
+        assertEquals(List.of(lineCoverageWarning(project.coberturaReport())), result.warnings());
+    }
+
+    @Test
     void the_javascript_fixture_end_to_end(@TempDir Path dir) throws Exception {
         final IstanbulProject project = IstanbulProject.fixtureIn(dir);
 
@@ -96,6 +135,37 @@ class SourceCrapScoringTest {
         assertEquals(3.6, summary.crapLoad(), 1e-9);
         assertEquals(100.0 / 9, summary.percentAboveThreshold(), 1e-9);
         assertEquals(List.of(), result.warnings());
+    }
+
+    @Test
+    void the_javascript_fixture_end_to_end_from_cobertura(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.coberturaFixtureIn(dir);
+
+        final ScoringResult result = project.scoreReports(5.0, project.coberturaReport());
+
+        assertEquals(List.of("/src/cart.js#Cart.describe", "/src/cart.js#Cart.total",
+                "/src/cart.js#Cart.total$arrow@14:34", "/src/format.js#formatPrice", "/src/cart.js#Cart.get count",
+                "/src/format.js#clamp", "/src/cart.js#Cart.constructor", "/src/cart.js#Cart.total$arrow@13",
+                "/src/cart.js#Cart.total$arrow@14:67"),
+                result.scores().stream().map(score -> score.id().displayName().substring(dir.toString().length()))
+                        .toList());
+        assertEquals(List.of(3, 3, 3, 2, 1, 1, 1, 1, 1),
+                result.scores().stream().map(MethodScore::complexity).toList());
+        // describe, get count and clamp: the method's first line has hits="0", so 0%. total: the six lines of it
+        // that no arrow holds are all hit. formatPrice: 4 of 6 lines. The arrows have lines and no method.
+        final double[] coverage = {0.0, 1.0, 1.0, 2.0 / 3, 0.0, 0.0, 1.0, 1.0, 1.0};
+        final double[] crap = {12.0, 3.0, 3.0, 2.0 + 4.0 / 27, 2.0, 2.0, 1.0, 1.0, 1.0};
+        for (int i = 0; i < crap.length; i++) {
+            assertEquals(coverage[i], result.scores().get(i).coverage(), 1e-9);
+            assertEquals(crap[i], result.scores().get(i).crap(), 1e-9);
+        }
+        final Summary summary = result.summary();
+        assertEquals(9, summary.methods());
+        assertEquals(1, summary.aboveThreshold());
+        assertEquals(12.0, summary.highest(), 1e-9);
+        assertEquals(3.6, summary.crapLoad(), 1e-9);
+        assertEquals(100.0 / 9, summary.percentAboveThreshold(), 1e-9);
+        assertEquals(List.of(lineCoverageWarning(project.coberturaReport())), result.warnings());
     }
 
     @Test
@@ -239,6 +309,63 @@ class SourceCrapScoringTest {
 
         assertEquals(0.5, ScoreRows.row(project.scoreReports(30.0, first), "App\\A::run").coverage());
         assertEquals(1.0, ScoreRows.row(project.scoreReports(30.0, first, second), "App\\A::run").coverage());
+    }
+
+    @Test
+    void a_cobertura_and_an_istanbul_report_of_one_file_add_their_counts(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.stmt(1, 17, 0), IstanbulProject.call(1, 9, 1))
+                .cobertura(coberturaClass("src/one.js", coberturaMethod("one", hit(1, 1)), hit(1, 1)));
+        final Path cobertura = project.writeCobertura();
+
+        final ScoringResult result = project.scoreReports(30.0, project.writeReport(), cobertura);
+
+        assertEquals(1, result.scores().size());
+        assertEquals(0.5, ScoreRows.row(result, dir + "/src/one.js#one").coverage());
+        assertEquals(List.of(lineCoverageWarning(cobertura)), result.warnings());
+    }
+
+    @Test
+    void a_cobertura_and_a_clover_report_of_one_php_file_are_added(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cloverNamed(dir + "/src/A.php", stmt(4, 0), method(4, "run", 1))
+                .cobertura(coberturaClass("src/../src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)));
+        final Path clover = project.writeReport();
+
+        final ScoringResult result = project.scoreReports(30.0, clover,
+                project.writeCobertura(sources(dir + "/.")));
+
+        assertEquals(1, result.scores().size());
+        assertEquals(1.0, ScoreRows.row(result, "App\\A::run").coverage());
+    }
+
+    @Test
+    void every_cobertura_report_warns_once_in_the_order_given(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)));
+        final Path first = project.writeCobertura();
+        final Path second = Files.copy(first, dir.resolve("b.xml"));
+
+        final ScoringResult result = project.scoreReports(30.0, first, second);
+
+        assertEquals(List.of(lineCoverageWarning(first), lineCoverageWarning(second)), result.warnings());
+    }
+
+    @Test
+    void the_cobertura_warning_comes_before_every_other_warning(@TempDir Path dir) throws Exception {
+        final String vue = dir.toAbsolutePath() + "/src/App.vue";
+        final String broken = dir.toAbsolutePath() + "/src/Broken.php";
+        final PhpProject project = PhpProject.at(dir).cloverNamed(vue, stmt(1, 1))
+                .file("src/Broken.php", "<?php\n$abcd = ;\n")
+                .cobertura(coberturaClass("src/Broken.php", "", hit(2, 0)));
+        final Path clover = project.writeReport();
+        final Path cobertura = project.writeCobertura();
+
+        final ScoringResult result = project.scoreReports(30.0, clover, cobertura);
+
+        assertEquals(List.of(lineCoverageWarning(cobertura), skipped(vue), "fast-crap: cannot parse " + broken
+                + ":2:9 (no viable alternative at input '$abcd = ;'); scored as 10 x the threshold -- exclude it "
+                + "with --exclude"), result.warnings());
     }
 
     @Test
