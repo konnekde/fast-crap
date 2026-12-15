@@ -1,6 +1,7 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
 import java.util.*;
+import java.util.function.Function;
 
 final class Ownership {
 
@@ -8,19 +9,21 @@ final class Ownership {
     }
 
     static Map<SourceFunction, FileCoverage> split(List<SourceFunction> functions, FileCoverage file) {
-        final Map<SourceFunction, List<Count>> statements = distributed(functions, file.statements(), false);
-        final Map<SourceFunction, List<Count>> calls = distributed(functions, file.calls(), true);
+        final Map<SourceFunction, List<Count>> statements = distributed(functions, file.statements(), Count::at,
+                false);
+        final Map<SourceFunction, List<Count>> calls = distributed(functions, file.calls(), Count::at, true);
+        final Map<SourceFunction, List<Branch>> branches = distributed(functions, file.branches(), Branch::at, true);
         final Map<SourceFunction, FileCoverage> owned = new LinkedHashMap<>();
-        functions.forEach(function -> owned.put(function,
-                new FileCoverage(file.file(), statements.get(function), calls.get(function))));
+        functions.forEach(function -> owned.put(function, new FileCoverage(file.file(), statements.get(function),
+                calls.get(function), branches.get(function))));
         return owned;
     }
 
-    private static Map<SourceFunction, List<Count>> distributed(List<SourceFunction> functions, List<Count> counts,
-            boolean atStart) {
-        final Map<SourceFunction, List<Count>> byFunction = new LinkedHashMap<>();
+    private static <T> Map<SourceFunction, List<T>> distributed(List<SourceFunction> functions, List<T> counts,
+            Function<T, Position> position, boolean atStart) {
+        final Map<SourceFunction, List<T>> byFunction = new LinkedHashMap<>();
         functions.forEach(function -> byFunction.put(function, new ArrayList<>()));
-        counts.forEach(count -> innermost(functions, count.at(), atStart).forEach(function ->
+        counts.forEach(count -> innermost(functions, position.apply(count), atStart).forEach(function ->
                 byFunction.get(function).add(count)));
         return byFunction;
     }

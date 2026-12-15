@@ -19,6 +19,11 @@ public final class CoberturaXml {
         return "<line number=\"%d\" hits=\"%d\"/>".formatted(line, hits);
     }
 
+    public static String branchLine(int line, long hits, String conditionCoverage) {
+        return "<line number=\"%d\" hits=\"%d\" branch=\"true\" condition-coverage=\"%s\"/>".formatted(line, hits,
+                conditionCoverage);
+    }
+
     public static String coberturaMethod(String name, String... lines) {
         return "<method name=\"%s\"><lines>%s</lines></method>".formatted(name, String.join("", lines));
     }

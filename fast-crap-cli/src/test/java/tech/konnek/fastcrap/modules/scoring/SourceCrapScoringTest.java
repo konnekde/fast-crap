@@ -66,6 +66,222 @@ class SourceCrapScoringTest {
         assertFalse(ScoreRows.row(result, "App\\A::run").aboveThreshold());
     }
 
+    private static final String THREE_STATEMENTS_ON_TWO_LINES = "function f() {\n  a(); b();\n  c();\n}\n";
+
+    private static IstanbulProject threeStatementsOnTwoLines(Path dir, IstanbulProject.Hit... more)
+            throws Exception {
+        final List<IstanbulProject.Hit> hits = new ArrayList<>(List.of(IstanbulProject.call(1, 9, 1),
+                IstanbulProject.stmt(2, 2, 1), IstanbulProject.stmt(2, 8, 0), IstanbulProject.stmt(3, 2, 1)));
+        hits.addAll(List.of(more));
+        return IstanbulProject.at(dir).file("src/f.js", THREE_STATEMENTS_ON_TWO_LINES).istanbul(hits);
+    }
+
+    @Test
+    void coverage_line_scores_by_line(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = threeStatementsOnTwoLines(dir);
+
+        assertEquals(1.0, ScoreRows.row(project.coverage(CoverageKind.LINE).score(30.0), dir + "/src/f.js#f")
+                .coverage());
+        assertEquals(2.0 / 3, ScoreRows.row(project.coverage(CoverageKind.INSTRUCTION).score(30.0),
+                dir + "/src/f.js#f").coverage(), 1e-9);
+    }
+
+    @Test
+    void coverage_branch_scores_by_branch(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = threeStatementsOnTwoLines(dir, IstanbulProject.branch(2, 4, 1L),
+                IstanbulProject.branch(3, 4, 0L));
+
+        assertEquals(0.5, ScoreRows.row(project.coverage(CoverageKind.BRANCH).score(30.0), dir + "/src/f.js#f")
+                .coverage());
+    }
+
+    private static String noBranchCoverage(Path report) {
+        return "fast-crap: %s has no branch coverage; its functions score 100%% if called, else 0%%".formatted(report);
+    }
+
+    @Test
+    void the_php_cobertura_fixture_by_branch_warns_that_it_has_no_branch_coverage_and_not_that_it_is_lines_only(
+            @TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.coberturaFixtureIn(dir).coverage(CoverageKind.BRANCH);
+
+        final ScoringResult result = project.scoreReports(5.0, project.coberturaReport());
+
+        assertEquals(List.of(noBranchCoverage(project.coberturaReport())), result.warnings());
+    }
+
+    @Test
+    void the_php_clover_fixture_by_branch_warns_first_that_it_has_no_branch_coverage(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.fixtureIn(dir).coverage(CoverageKind.BRANCH);
+        final String broken = dir.toAbsolutePath() + "/src/Broken.php";
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(List.of(noBranchCoverage(project.report()), "fast-crap: cannot parse " + broken
+                + ":2:9 (no viable alternative at input '$abcd = ;'); scored as 10 x the threshold -- exclude it "
+                + "with --exclude"), result.warnings());
+    }
+
+    @Test
+    void an_istanbul_report_without_a_branch_map_by_branch_warns_that_it_has_no_branch_coverage(@TempDir Path dir)
+            throws Exception {
+        final String file = dir.resolve("src/one.js").toString();
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
+                .coverage(CoverageKind.BRANCH);
+        project.writeReport("""
+                {"%1$s":{"path":"%1$s",
+                "statementMap":{"0":{"start":{"line":1,"column":17},"end":{"line":1,"column":18}}},
+                "s":{"0":1},"fnMap":{"0":{"name":"one","decl":{"start":{"line":1,"column":9}}}},"f":{"0":1}}}
+                """.formatted(file));
+
+        final ScoringResult result = project.scoreReports(30.0, project.report());
+
+        assertEquals(List.of(noBranchCoverage(project.report())), result.warnings());
+        assertEquals(1.0, ScoreRows.row(result, file + "#one").coverage());
+    }
+
+    @Test
+    void a_report_with_branches_in_only_some_of_its_files_gets_no_warning(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/f.js", THREE_STATEMENTS_ON_TWO_LINES)
+                .istanbul(IstanbulProject.call(1, 9, 1), IstanbulProject.branch(2, 4, 1L))
+                .file("src/one.js", IstanbulProject.THIN_SOURCE).istanbul(IstanbulProject.THIN_COVERAGE)
+                .coverage(CoverageKind.BRANCH);
+
+        final ScoringResult result = project.scoreReports(30.0, project.writeReport());
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(1.0, ScoreRows.row(result, dir + "/src/one.js#one").coverage());
+    }
+
+    @Test
+    void the_cobertura_lines_only_warning_is_for_instruction_alone(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.coberturaFixtureIn(dir);
+
+        final ScoringResult byInstruction = project.coverage(CoverageKind.INSTRUCTION).scoreReports(5.0,
+                project.coberturaReport());
+        final ScoringResult byLine = project.coverage(CoverageKind.LINE).scoreReports(5.0,
+                project.coberturaReport());
+
+        assertEquals(List.of(lineCoverageWarning(project.coberturaReport())), byInstruction.warnings());
+        assertEquals(List.of(), byLine.warnings());
+    }
+
+    private static final IstanbulProject.Hit CALLED_F = IstanbulProject.call(1, 9, 1);
+
+    private static List<IstanbulProject.Hit> threeStatementsOneBranch(long statementOnLine2, long statementOnLine3,
+            Long... arms) {
+        return List.of(CALLED_F, IstanbulProject.stmt(2, 2, statementOnLine2),
+                IstanbulProject.stmt(3, 2, statementOnLine3), IstanbulProject.branch(2, 4, arms));
+    }
+
+    @Test
+    void two_istanbul_reports_of_one_file_add_their_branches_and_their_lines(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/f.js", THREE_STATEMENTS_ON_TWO_LINES);
+        final Path first = project.istanbul(threeStatementsOneBranch(1, 0, 1L, 0L, 0L)).writeReportNamed("a.json");
+        final Path second = project.istanbul(threeStatementsOneBranch(0, 1, 0L, 1L, 0L))
+                .writeReportNamed("b.json");
+        final String row = dir + "/src/f.js#f";
+
+        assertEquals(1.0 / 3, ScoreRows.row(project.coverage(CoverageKind.BRANCH).scoreReports(30.0, first), row)
+                .coverage(), 1e-9);
+        assertEquals(2.0 / 3, ScoreRows.row(project.scoreReports(30.0, first, second), row).coverage(), 1e-9);
+        assertEquals(0.5, ScoreRows.row(project.coverage(CoverageKind.LINE).scoreReports(30.0, first), row)
+                .coverage());
+        assertEquals(1.0, ScoreRows.row(project.scoreReports(30.0, first, second), row).coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/does-not-exist/ci/src/f.js", "{dir}/src/f.js"})
+    void two_spellings_of_one_file_in_two_istanbul_reports_add_their_branches(String second, @TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/f.js", THREE_STATEMENTS_ON_TWO_LINES);
+        final Path first = project.istanbulNamed(NAMED + "/src/f.js",
+                threeStatementsOneBranch(1, 0, 1L, 0L, 0L).toArray(IstanbulProject.Hit[]::new))
+                .writeReportNamed("a.json");
+        final Path other = project.istanbulNamed(underDir(dir, second),
+                threeStatementsOneBranch(0, 1, 0L, 1L, 0L).toArray(IstanbulProject.Hit[]::new))
+                .writeReportNamed("b.json");
+
+        final ScoringResult merged = project.coverage(CoverageKind.BRANCH).scoreReportsFrom(List.of(dir), 30.0,
+                first, other);
+
+        assertEquals(1, merged.scores().size());
+        assertEquals(2.0 / 3, ScoreRows.row(merged, dir + "/src/f.js#f").coverage(), 1e-9);
+    }
+
+    @Test
+    void two_spellings_of_one_file_inside_one_istanbul_report_add_their_branches(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/f.js", THREE_STATEMENTS_ON_TWO_LINES)
+                .istanbulNamed(dir + "/./src/f.js",
+                        threeStatementsOneBranch(1, 0, 1L, 0L, 0L).toArray(IstanbulProject.Hit[]::new))
+                .istanbulNamed(dir + "/src/../src/f.js",
+                        threeStatementsOneBranch(0, 1, 0L, 1L, 0L).toArray(IstanbulProject.Hit[]::new))
+                .coverage(CoverageKind.BRANCH);
+
+        final ScoringResult result = project.score(30.0);
+
+        assertEquals(1, result.scores().size());
+        assertEquals(2.0 / 3, ScoreRows.row(result, dir + "/src/f.js#f").coverage(), 1e-9);
+    }
+
+    @Test
+    void two_cobertura_reports_of_one_line_with_one_of_two_branches_each_give_one_of_two(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE).cobertura(
+                coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), branchLine(4, 1, "50% (1/2)")));
+        final Path first = project.writeCobertura();
+        final Path second = Files.copy(first, dir.resolve("b.xml"));
+
+        final ScoringResult result = project.coverage(CoverageKind.BRANCH).scoreReports(30.0, first, second);
+
+        assertEquals(0.5, ScoreRows.row(result, "App\\A::run").coverage());
+    }
+
+    @Test
+    void a_branch_outside_every_function_adds_to_no_row(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir)
+                .file("src/a.js", "x ? y : z;\nfunction f(a) { return a ? 1 : 2; }\n")
+                .istanbul(IstanbulProject.call(2, 9, 1), IstanbulProject.branch(1, 0, 0L, 0L),
+                        IstanbulProject.branch(2, 23, 1L)).coverage(CoverageKind.BRANCH).score(30.0);
+
+        assertEquals(List.of(dir + "/src/a.js#f"), names(result));
+        assertEquals(1.0, ScoreRows.row(result, dir + "/src/a.js#f").coverage());
+    }
+
+    @Test
+    void a_decorator_is_not_the_member_by_line_or_by_branch(@TempDir Path dir) throws Exception {
+        final String source = "class Cart {\n  @dec(a ? 1 : 2)\n  total() { return 1; }\n}\n";
+        final IstanbulProject member = IstanbulProject.at(dir).file("src/a.ts", source)
+                .istanbul(IstanbulProject.call(3, 2, 1), IstanbulProject.stmt(2, 2, 0),
+                        IstanbulProject.stmt(3, 12, 1), IstanbulProject.branch(3, 12, 1L, 0L));
+        final IstanbulProject decorated = IstanbulProject.at(dir).file("src/a.ts", source)
+                .istanbul(IstanbulProject.call(3, 2, 1), IstanbulProject.stmt(2, 2, 0),
+                        IstanbulProject.stmt(3, 12, 1), IstanbulProject.branch(3, 12, 1L, 0L),
+                        IstanbulProject.branch(2, 8, 0L, 0L));
+        final String row = dir + "/src/a.ts#Cart.total";
+
+        assertEquals(1.0, ScoreRows.row(member.coverage(CoverageKind.LINE).score(30.0), row).coverage());
+        assertEquals(0.5, ScoreRows.row(member.coverage(CoverageKind.BRANCH).score(30.0), row).coverage());
+        assertEquals(0.5, ScoreRows.row(decorated.coverage(CoverageKind.BRANCH).score(30.0), row).coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CoverageKind.class, names = {"LINE", "BRANCH"})
+    void a_file_left_out_by_exclude_or_by_a_generated_marker_adds_no_row(CoverageKind kind, @TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/a.js", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.THIN_COVERAGE).file("src/b.js", IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.THIN_COVERAGE)
+                .file("src/c.js", "// @generated\n" + IstanbulProject.THIN_SOURCE)
+                .istanbul(IstanbulProject.call(2, 9, 1), IstanbulProject.stmt(2, 17, 1)).coverage(kind);
+
+        final ScoringResult result = project.scoreReportsFiltered(excluding(dir + "/src/b.js"), 30.0,
+                project.writeReport());
+
+        assertEquals(List.of(dir + "/src/a.js#one"), names(result));
+    }
+
     @Test
     void the_fixture_end_to_end(@TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.fixtureIn(dir);

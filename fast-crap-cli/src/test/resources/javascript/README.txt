@@ -16,3 +16,12 @@ cobertura.xml.template is the real output of the same Vitest run with the Cobert
 
 It writes coverage/cobertura-coverage.xml with the istanbul-reports Cobertura writer (the one Jest, nyc and c8
 use). The directory of the run (/work) is replaced by ${root} as above.
+
+clover.xml.template is the real output of the same Vitest run with the Clover reporter (2026-12-15):
+
+  npm ci, then: npx vitest run --coverage --coverage.reporter=clover
+
+It writes coverage/clover.xml with the istanbul-reports Clover writer (the one Jest, nyc and c8 use): <file name>
+is the file's base name and <file path> its path, there are no type="method" lines, and a line with a branch is
+type="cond" with truecount (branches hit) and falsecount (branches missed). The directory of the run (/work) is
+replaced by ${root} as above.

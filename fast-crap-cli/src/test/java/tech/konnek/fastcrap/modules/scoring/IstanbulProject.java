@@ -30,6 +30,8 @@ public final class IstanbulProject {
     private static final List<String> TYPESCRIPT_FIXTURE_SOURCES =
             List.of("src/cart.ts", "src/format.ts", "src/shape.ts");
 
+    private static final List<String> NYC_FIXTURE_SOURCES = List.of("src/shapes.js");
+
     private static final List<String> REACT_FIXTURE_SOURCES = List.of("src/Menu.tsx", "src/List.tsx", "src/Badges.jsx");
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -40,20 +42,25 @@ public final class IstanbulProject {
 
     private final List<String> classes = new ArrayList<>();
 
+    private CoverageKind kind = CoverageKind.INSTRUCTION;
+
     private Path current;
 
     private IstanbulProject(Path dir) {
         this.dir = dir;
     }
 
-    /** What a coverage file counts: a statement or a function call at a position. */
-    public sealed interface Hit permits Statement, Call {
+    /** What a coverage file counts: a statement, a function call or the arms of a branch at a position. */
+    public sealed interface Hit permits Statement, Call, Branch {
     }
 
     public record Statement(int line, int column, long count) implements Hit {
     }
 
     public record Call(int line, int column, long count) implements Hit {
+    }
+
+    public record Branch(int line, int column, List<Long> counts) implements Hit {
     }
 
     public static IstanbulProject at(Path dir) {
@@ -68,8 +75,18 @@ public final class IstanbulProject {
         return fixtureIn(dir, "typescript", TYPESCRIPT_FIXTURE_SOURCES);
     }
 
+    public static IstanbulProject nycFixtureIn(Path dir) throws IOException {
+        return fixtureIn(dir, "nyc", NYC_FIXTURE_SOURCES);
+    }
+
     public static IstanbulProject reactFixtureIn(Path dir) throws IOException {
         return fixtureIn(dir, "react", REACT_FIXTURE_SOURCES);
+    }
+
+    public static IstanbulProject cloverFixtureIn(Path dir) throws IOException {
+        final IstanbulProject project = fixtureSourcesIn(dir, "javascript", FIXTURE_SOURCES);
+        project.writeCloverReport(template("javascript", "clover.xml.template", dir));
+        return project;
     }
 
     public static IstanbulProject coberturaFixtureIn(Path dir) throws IOException {
@@ -112,6 +129,10 @@ public final class IstanbulProject {
         return new Call(line, column, count);
     }
 
+    public static Hit branch(int line, int column, Long... counts) {
+        return new Branch(line, column, List.of(counts));
+    }
+
     public IstanbulProject file(String path, String source) throws IOException {
         return file(path, source.getBytes(StandardCharsets.UTF_8));
     }
@@ -141,6 +162,8 @@ public final class IstanbulProject {
         final Map<String, Object> statements = new LinkedHashMap<>();
         final Map<String, Object> fnMap = new LinkedHashMap<>();
         final Map<String, Object> calls = new LinkedHashMap<>();
+        final Map<String, Object> branchMap = new LinkedHashMap<>();
+        final Map<String, Object> branches = new LinkedHashMap<>();
         for (Hit hit : hits) {
             switch (hit) {
                 case Statement statement -> {
@@ -156,6 +179,15 @@ public final class IstanbulProject {
                     fnMap.put(key, Map.of("name", "f" + key, "decl", range, "loc", range, "line", call.line()));
                     calls.put(key, call.count());
                 }
+                case Branch branch -> {
+                    final String key = Integer.toString(branches.size());
+                    final Map<String, Object> range = Map.of("start", position(branch.line(), branch.column()),
+                            "end", position(branch.line(), branch.column() + 1));
+                    branchMap.put(key, Map.of("loc", range, "type", "if",
+                            "locations", branch.counts().stream().map(count -> range).toList(),
+                            "line", branch.line()));
+                    branches.put(key, branch.counts());
+                }
             }
         }
         final Map<String, Object> entry = new LinkedHashMap<>();
@@ -164,11 +196,18 @@ public final class IstanbulProject {
         entry.put("s", statements);
         entry.put("fnMap", fnMap);
         entry.put("f", calls);
+        entry.put("branchMap", branchMap);
+        entry.put("b", branches);
         return entry;
     }
 
     private static Map<String, Object> position(int line, int column) {
         return Map.of("line", line, "column", column);
+    }
+
+    public IstanbulProject coverage(CoverageKind coverageKind) {
+        kind = coverageKind;
+        return this;
     }
 
     public IstanbulProject cobertura(String... coberturaClasses) {
@@ -178,6 +217,15 @@ public final class IstanbulProject {
 
     public Path report() {
         return dir.resolve("coverage/coverage-final.json");
+    }
+
+    public Path cloverReport() {
+        return dir.resolve("build/clover.xml");
+    }
+
+    public Path writeCloverReport(String content) throws IOException {
+        Files.createDirectories(cloverReport().getParent());
+        return Files.writeString(cloverReport(), content, StandardCharsets.UTF_8);
     }
 
     public Path coberturaReport() {
@@ -199,6 +247,14 @@ public final class IstanbulProject {
 
     public Path writeReport() throws IOException {
         return writeReport(JSON.writeValueAsString(entries));
+    }
+
+    public Path writeReportNamed(String name) throws IOException {
+        final Path report = report().resolveSibling(name);
+        Files.createDirectories(report.getParent());
+        Files.writeString(report, JSON.writeValueAsString(entries), StandardCharsets.UTF_8);
+        entries.clear();
+        return report;
     }
 
     public Path writeReport(String content) throws IOException {
@@ -231,7 +287,7 @@ public final class IstanbulProject {
     public ScoringResult scoreReportsFiltered(ClassFilter filter, List<Path> sourceRoots, double threshold,
             Path... reports) throws InvalidInput {
         return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
-                threshold, CoverageKind.INSTRUCTION, filter));
+                threshold, kind, filter));
     }
 
     public ScoringResult scoreReportsWithin(Duration parseBudget, double threshold, Path... reports)
@@ -244,9 +300,9 @@ public final class IstanbulProject {
         return score(ScoringFactory.sourceScoring(lister), List.of(), threshold, reports);
     }
 
-    private static ScoringResult score(SourceScoring scoring, List<Path> sourceRoots, double threshold,
-            Path... reports) throws InvalidInput {
-        return scoring.score(new SourceScoringRequest(List.of(reports), sourceRoots, threshold,
-                CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
+    private ScoringResult score(SourceScoring scoring, List<Path> sourceRoots, double threshold, Path... reports)
+            throws InvalidInput {
+        return scoring.score(new SourceScoringRequest(List.of(reports), sourceRoots, threshold, kind,
+                new ClassFilter(List.of(), List.of())));
     }
 }

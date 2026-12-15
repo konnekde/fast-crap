@@ -71,10 +71,12 @@ class CoberturaReportTest {
         assertEquals(List.of(), result.warnings());
     }
 
-    @Test
-    void a_coverage_root_whose_first_child_is_unknown_is_not_a_known_format(@TempDir Path dir) throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"<coverage><foo/></coverage>", "<coverage/>"})
+    void a_coverage_root_without_a_known_first_child_is_not_a_known_format(String content, @TempDir Path dir)
+            throws Exception {
         final PhpProject project = PhpProject.at(dir);
-        final Path report = project.writeCoberturaReport("<coverage><foo/></coverage>");
+        final Path report = project.writeCoberturaReport(content);
 
         final InvalidInput refusal = assertThrows(InvalidInput.class, () -> project.scoreReports(30.0, report));
 
@@ -325,6 +327,7 @@ class CoberturaReportTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("malformedLines")
+    @Timeout(5)
     void a_malformed_line_or_class_is_a_read_error_with_its_cause(String label, String classXml, String cause,
             @TempDir Path dir) throws Exception {
         final String report = document(sources(dir.toString()), List.of(classXml));
@@ -354,7 +357,26 @@ class CoberturaReportTest {
                 malformed("a negative count", coberturaClass("src/A.php", "", line("1", "-1")),
                         "a line has hits=\"-1\", which is not a count"),
                 malformed("a line number below 1", coberturaClass("src/A.php", "", line("0", "1")),
-                        "a line has number=\"0\", which is not a line number"));
+                        "a line has number=\"0\", which is not a line number"),
+                malformedConditions("a percent and no counts", "50%"),
+                malformedConditions("more covered than total", "(3/2)"),
+                malformedConditions("a negative covered count", "(-1/2)"),
+                malformedConditions("counts that are letters", "(a/b)"),
+                malformedConditions("an empty value", ""),
+                malformedConditions("a total of more than 18 digits", "(1/1000000000000000000)"),
+                tooManyBranches("a total of 10001 branches", "(0/10001)"),
+                tooManyBranches("a total of 18 digits is refused at once, not expanded", "(0/999999999999999999)"));
+    }
+
+    private static Arguments tooManyBranches(String label, String value) {
+        return malformed(label, coberturaClass("src/A.php", "", branchLine(1, 1, value)),
+                "a line has condition-coverage=\"%s\", which counts more than 10000 branches".formatted(value));
+    }
+
+    private static Arguments malformedConditions(String label, String value) {
+        return malformed(label, coberturaClass("src/A.php", "", branchLine(1, 1, value)),
+                ("a line has condition-coverage=\"%s\", which is not \"<percent> (<covered>/<total>)\" with covered "
+                        + "at most total").formatted(value));
     }
 
     private static Arguments malformed(String label, String classXml, String cause) {
@@ -443,5 +465,83 @@ class CoberturaReportTest {
 
         assertEquals("fast-crap: " + report + " is not a Clover XML, Cobertura XML or Istanbul JSON coverage report",
                 refusal.getMessage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("lineRows")
+    void lines_are_the_class_lines_so_line_scores_as_instruction_does(String label, String method,
+            List<String> lines, double expected, @TempDir Path dir) throws Exception {
+        final ScoringResult result = PhpProject.at(dir).file("src/A.php", RUN_OF_FOUR_LINES)
+                .cobertura(coberturaClass("src/A.php", method, lines.toArray(String[]::new)))
+                .coverage(CoverageKind.LINE).scoreCobertura(30.0);
+
+        assertEquals(expected, ScoreRows.row(result, RUN).coverage(), 1e-9);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("branchRows")
+    void a_method_is_scored_by_the_branches_its_class_lines_report(String label, List<String> lines,
+            double expected, @TempDir Path dir) throws Exception {
+        final ScoringResult result = PhpProject.at(dir).file("src/A.php", RUN_OF_FOUR_LINES)
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)),
+                        lines.toArray(String[]::new))).coverage(CoverageKind.BRANCH).scoreCobertura(30.0);
+
+        assertEquals(expected, ScoreRows.row(result, RUN).coverage(), 1e-9);
+    }
+
+    static Stream<Arguments> branchRows() {
+        final String noCondition = "<line number=\"5\" hits=\"1\" branch=\"true\"/>";
+        final String unmarked = "<line number=\"5\" hits=\"1\" condition-coverage=\"50% (1/2)\"/>";
+        final String nested = "<line number=\"5\" hits=\"1\" branch=\"true\" condition-coverage=\"50% (1/2)\">"
+                + "<conditions><condition number=\"0\" type=\"jump\" coverage=\"100%\"/></conditions></line>";
+        return Stream.of(
+                Arguments.of("50% (1/2) is two branches of which one is hit", List.of(branchLine(5, 1, "50% (1/2)")),
+                        0.5),
+                Arguments.of("two lines add their branches: 4 of 6",
+                        List.of(branchLine(5, 1, "(1/2)"), branchLine(6, 1, "(3/4)")), 2.0 / 3),
+                Arguments.of("the counts are read, not the percent: (2/3)",
+                        List.of(branchLine(5, 1, "66.66666666666667% (2/3)")), 2.0 / 3),
+                Arguments.of("the counts are read, not the percent: 0% (1/2) is one of two",
+                        List.of(branchLine(5, 1, "0% (1/2)")), 0.5),
+                Arguments.of("a line without branch=\"true\" is read too", List.of(unmarked), 0.5),
+                Arguments.of("branch=\"true\" without condition-coverage is no branch", List.of(noCondition), 1.0),
+                Arguments.of("a total of 10000 branches is read: (5000/10000) is half",
+                        List.of(branchLine(5, 1, "(5000/10000)")), 0.5),
+                Arguments.of("(0/0) is no branch", List.of(branchLine(5, 1, "100% (0/0)")), 1.0),
+                Arguments.of("nested conditions are ignored", List.of(nested), 0.5),
+                Arguments.of("a line repeated in one class keeps the higher hits per branch: (1/2) then (2/2)",
+                        List.of(branchLine(5, 1, "(1/2)"), branchLine(5, 1, "(2/2)")), 1.0));
+    }
+
+    @Test
+    void a_method_line_with_conditions_is_no_branch(@TempDir Path dir) throws Exception {
+        final ScoringResult result = PhpProject.at(dir).file("src/A.php", RUN_OF_FOUR_LINES)
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", branchLine(4, 1, "0% (0/2)")),
+                        hit(4, 1))).coverage(CoverageKind.BRANCH).scoreCobertura(30.0);
+
+        assertEquals(1.0, ScoreRows.row(result, RUN).coverage());
+    }
+
+    @Test
+    void a_line_shared_by_two_one_line_functions_gives_each_its_branches(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/x.js", "run(() => a(), () => b());\n")
+                .cobertura(coberturaClass("src/x.js", "", branchLine(1, 1, "33% (1/3)")))
+                .coverage(CoverageKind.BRANCH).scoreCobertura(30.0);
+
+        assertEquals(Map.of("/src/x.js#$arrow@1:5", 1.0 / 3, "/src/x.js#$arrow@1:16", 1.0 / 3),
+                coverageByRow(result, dir));
+    }
+
+    @Test
+    void the_javascript_fixture_by_branch(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.coberturaFixtureIn(dir).coverage(CoverageKind.BRANCH);
+
+        final ScoringResult result = project.scoreReports(5.0, project.coberturaReport());
+
+        assertEquals(Map.of("/src/cart.js#Cart.constructor", 1.0, "/src/cart.js#Cart.get count", 0.0,
+                "/src/cart.js#Cart.total", 1.0, "/src/cart.js#Cart.total$arrow@13", 1.0,
+                "/src/cart.js#Cart.total$arrow@14:34", 1.0, "/src/cart.js#Cart.total$arrow@14:67", 1.0,
+                "/src/cart.js#Cart.describe", 0.0, "/src/format.js#formatPrice", 0.5, "/src/format.js#clamp", 0.0),
+                coverageByRow(result, dir));
     }
 }

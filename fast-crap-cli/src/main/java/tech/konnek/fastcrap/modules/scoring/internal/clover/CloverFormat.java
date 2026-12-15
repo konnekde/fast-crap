@@ -11,6 +11,9 @@ public final class CloverFormat implements CoverageReader {
 
     private static final String FILE = "file";
 
+    private static final String TOO_MANY_BRANCHES = "a line has truecount=\"%s\" and falsecount=\"%s\", which "
+            + "count more than %d branches";
+
     @Override
     public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
         if (!SecureXml.startsWithAnElement(report)) {
@@ -68,7 +71,8 @@ public final class CloverFormat implements CoverageReader {
     }
 
     private static Path named(XMLStreamReader xml) throws UnreadableReport {
-        final String name = xml.getAttributeValue(null, "name");
+        final String path = xml.getAttributeValue(null, "path");
+        final String name = path == null ? xml.getAttributeValue(null, "name") : path;
         if (name == null) {
             throw new UnreadableReport("a file element has no name");
         }
@@ -81,18 +85,36 @@ public final class CloverFormat implements CoverageReader {
 
         private final Map<Position, Long> calls = new TreeMap<>();
 
-        void add(XMLStreamReader xml) {
+        private final Map<Branch.Id, Long> branches = new LinkedHashMap<>();
+
+        void add(XMLStreamReader xml) throws UnreadableReport {
             final Position at = new Position(Integer.parseInt(xml.getAttributeValue(null, "num")), 0);
             final long hits = Long.parseLong(xml.getAttributeValue(null, "count"));
             switch (String.valueOf(xml.getAttributeValue(null, "type"))) {
                 case "stmt" -> statements.merge(at, hits, Math::max);
                 case "method" -> calls.merge(at, hits, Math::max);
+                case "cond" -> {
+                    statements.merge(at, hits, Math::max);
+                    conditions(xml, at);
+                }
                 default -> { }
             }
         }
 
+        private void conditions(XMLStreamReader xml, Position at) throws UnreadableReport {
+            final String truecount = xml.getAttributeValue(null, "truecount");
+            final String falsecount = xml.getAttributeValue(null, "falsecount");
+            final long covered = Long.parseLong(truecount);
+            final long total = covered + Long.parseLong(falsecount);
+            if (total > Branch.MOST_ARMS_ON_A_LINE) {
+                throw new UnreadableReport(TOO_MANY_BRANCHES.formatted(truecount, falsecount,
+                        Branch.MOST_ARMS_ON_A_LINE));
+            }
+            Branch.armsOnLine(at, covered, total).forEach((arm, hits) -> branches.merge(arm, hits, Math::max));
+        }
+
         FileCoverage coverage(Path file) {
-            return new FileCoverage(file, Count.of(statements), Count.of(calls));
+            return new FileCoverage(file, Count.of(statements), Count.of(calls), Branch.of(branches));
         }
     }
 }

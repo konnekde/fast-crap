@@ -5,6 +5,7 @@ import tech.konnek.fastcrap.modules.scoring.*;
 import org.jacoco.core.analysis.*;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 final class Coverage {
 
@@ -48,12 +49,23 @@ final class Coverage {
         return method.getBranchCounter().getCoveredRatio();
     }
 
-    static double sourceRatio(List<Count> statements, List<Count> calls) {
+    static double sourceRatio(CoverageKind kind, FileCoverage owned) {
+        final Collection<Long> counted = counted(kind, owned);
+        final List<Count> calls = owned.calls();
         final boolean called = calls.stream().anyMatch(call -> call.hits() > 0);
-        if (statements.isEmpty() || !called && !calls.isEmpty()) {
+        if (counted.isEmpty() || !called && !calls.isEmpty()) {
             return allOrNothing(called);
         }
-        return (double) statements.stream().filter(statement -> statement.hits() > 0).count() / statements.size();
+        return (double) counted.stream().filter(hits -> hits > 0).count() / counted.size();
+    }
+
+    private static Collection<Long> counted(CoverageKind kind, FileCoverage owned) {
+        return switch (kind) {
+            case INSTRUCTION -> owned.statements().stream().map(Count::hits).toList();
+            case BRANCH -> owned.branches().stream().map(Branch::hits).toList();
+            case LINE -> owned.statements().stream()
+                    .collect(Collectors.toMap(count -> count.at().line(), Count::hits, Math::max)).values();
+        };
     }
 
     private static double allOrNothing(boolean covered) {

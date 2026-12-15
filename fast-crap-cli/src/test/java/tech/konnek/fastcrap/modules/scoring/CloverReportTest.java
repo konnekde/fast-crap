@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
-import java.util.stream.Stream;
+import java.util.stream.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
@@ -21,6 +21,18 @@ class CloverReportTest {
     private static final String PROLOG = "<?xml version=\"1.0\"?>";
 
     private static final String RUN = "App\\A::run";
+
+    private static final String FOUR_STATEMENTS = """
+            <?php
+            namespace App;
+            class A {
+                function run() {
+                    $a = 1;
+                    $b = 2;
+                    return 3;
+                }
+            }
+            """;
 
     private static String cannotRead(Path report, String cause) {
         return "fast-crap: cannot read " + report + " (" + cause + ")";
@@ -44,6 +56,80 @@ class CloverReportTest {
                 .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).score(30.0);
 
         assertEquals(1.0, ScoreRows.row(result, RUN).coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("condRows")
+    void a_cond_line_is_a_hit_line_and_its_true_and_false_counts_are_its_branches(String label,
+            CoverageKind kind, double expected, @TempDir Path dir) throws Exception {
+        final ScoringResult result = PhpProject.at(dir).file("src/A.php", FOUR_STATEMENTS)
+                .clover(method(4, "run", 1), stmt(5, 0), cond(6, 2, 1, 2)).coverage(kind).score(30.0);
+
+        assertEquals(expected, ScoreRows.row(result, RUN).coverage(), 1e-9);
+    }
+
+    static Stream<Arguments> condRows() {
+        return Stream.of(
+                Arguments.of("by instruction the cond line is a statement: 1 of 2", CoverageKind.INSTRUCTION, 0.5),
+                Arguments.of("by line the cond line is a line: 1 of 2", CoverageKind.LINE, 0.5),
+                Arguments.of("by branch truecount 1 and falsecount 2 are one of three", CoverageKind.BRANCH,
+                        1.0 / 3));
+    }
+
+    @Test
+    void a_cond_line_of_10000_branches_is_read(@TempDir Path dir) throws Exception {
+        final ScoringResult result = PhpProject.at(dir).file("src/A.php", FOUR_STATEMENTS)
+                .clover(method(4, "run", 1), stmt(5, 0), cond(6, 2, 5000, 5000)).coverage(CoverageKind.BRANCH)
+                .score(30.0);
+
+        assertEquals(0.5, ScoreRows.row(result, RUN).coverage(), 1e-9);
+    }
+
+    @Test
+    void the_php_fixture_by_line_has_the_values_it_has_by_instruction(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.fixtureIn(dir);
+
+        final Map<String, Double> byInstruction = coverageByName(
+                project.coverage(CoverageKind.INSTRUCTION).scoreReports(5.0, project.report()));
+        final Map<String, Double> byLine = coverageByName(
+                project.coverage(CoverageKind.LINE).scoreReports(5.0, project.report()));
+
+        assertEquals(8, byLine.size());
+        assertEquals(byInstruction, byLine);
+    }
+
+    private static Map<String, Double> coverageByName(ScoringResult result) {
+        final Map<String, Double> byName = new HashMap<>();
+        result.scores().forEach(score -> byName.put(score.id().displayName(), score.coverage()));
+        return byName;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("javascriptFixtureRows")
+    void the_javascript_fixture_from_vitest_is_scored_by_the_lines_and_conditions_it_reports(String label,
+            CoverageKind kind, Map<String, Double> expected, @TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.cloverFixtureIn(dir).coverage(kind);
+
+        final ScoringResult result = project.scoreReports(5.0, project.cloverReport());
+
+        assertEquals(expected, result.scores().stream().collect(Collectors.toMap(
+                score -> score.id().displayName().substring(dir.toString().length()), MethodScore::coverage)));
+    }
+
+    static Stream<Arguments> javascriptFixtureRows() {
+        return Stream.of(
+                Arguments.of("by instruction: no call counts, so a function is its lines", CoverageKind.INSTRUCTION,
+                        Map.of("/src/cart.js#Cart.constructor", 1.0, "/src/cart.js#Cart.get count", 1.0 / 3,
+                                "/src/cart.js#Cart.total", 1.0, "/src/cart.js#Cart.total$arrow@13", 1.0,
+                                "/src/cart.js#Cart.total$arrow@14:34", 1.0, "/src/cart.js#Cart.total$arrow@14:67", 1.0,
+                                "/src/cart.js#Cart.describe", 0.1, "/src/format.js#formatPrice", 4.0 / 6,
+                                "/src/format.js#clamp", 1.0)),
+                Arguments.of("by branch: formatPrice hit its first branch and missed its second", CoverageKind.BRANCH,
+                        Map.of("/src/cart.js#Cart.constructor", 1.0, "/src/cart.js#Cart.get count", 0.0,
+                                "/src/cart.js#Cart.total", 1.0, "/src/cart.js#Cart.total$arrow@13", 1.0,
+                                "/src/cart.js#Cart.total$arrow@14:34", 1.0, "/src/cart.js#Cart.total$arrow@14:67", 1.0,
+                                "/src/cart.js#Cart.describe", 0.0, "/src/format.js#formatPrice", 0.5,
+                                "/src/format.js#clamp", 0.0)));
     }
 
     @Test
@@ -98,6 +184,7 @@ class CloverReportTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("malformedAttributes")
+    @Timeout(5)
     void a_malformed_attribute_is_a_read_error_with_its_cause(String label, String lines, String cause,
             @TempDir Path dir) throws Exception {
         final String report = PROLOG + "<coverage><project><file name=\"" + dir.resolve("src/A.php") + "\">"
@@ -111,7 +198,13 @@ class CloverReportTest {
                 Arguments.of("a line number that is not a number", "<line num=\"x\" type=\"stmt\" count=\"1\"/>",
                         "For input string: \"x\""),
                 Arguments.of("a count that is not a number", "<line num=\"1\" type=\"stmt\" count=\"many\"/>",
-                        "For input string: \"many\""));
+                        "For input string: \"many\""),
+                Arguments.of("a cond line of 10001 branches", cond(4, 1, 5000, 5001),
+                        "a line has truecount=\"5000\" and falsecount=\"5001\", which count more than 10000 branches"),
+                Arguments.of("a cond line of 18 digits is refused at once, not expanded",
+                        cond(4, 1, 0, 999999999999999999L),
+                        "a line has truecount=\"0\" and falsecount=\"999999999999999999\", which count more than "
+                                + "10000 branches"));
     }
 
     @Test

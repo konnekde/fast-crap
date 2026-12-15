@@ -39,12 +39,8 @@ public final class IstanbulFormat implements CoverageReader {
         final List<FileCoverage> files = new ArrayList<>();
         final Set<String> seen = new HashSet<>();
         while (json.nextToken() == JsonToken.FIELD_NAME) {
-            final String key = json.currentName();
-            if (!seen.add(key)) {
-                throw new IOException("the report repeats the key " + key);
-            }
-            final Optional<FileCoverage> file = json.nextToken() == JsonToken.START_OBJECT ? file(json, key)
-                    : Optional.empty();
+            final String key = unrepeatedKey(json, seen);
+            final Optional<FileCoverage> file = file(json, key);
             if (file.isEmpty() && files.isEmpty()) {
                 return Optional.empty();
             }
@@ -53,7 +49,18 @@ public final class IstanbulFormat implements CoverageReader {
         return Optional.of(files);
     }
 
+    private static String unrepeatedKey(JsonParser json, Set<String> seen) throws IOException {
+        final String key = json.currentName();
+        if (!seen.add(key)) {
+            throw new IOException("the report repeats the key " + key);
+        }
+        return key;
+    }
+
     private static Optional<FileCoverage> file(JsonParser json, String key) throws IOException {
+        if (json.nextToken() != JsonToken.START_OBJECT) {
+            return Optional.empty();
+        }
         final Entry entry = new Entry(key);
         entry.read(json);
         return entry.coverage();

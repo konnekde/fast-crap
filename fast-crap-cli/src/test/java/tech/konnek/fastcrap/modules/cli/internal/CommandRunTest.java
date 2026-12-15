@@ -487,6 +487,19 @@ class CommandRunTest {
     }
 
     @Test
+    void end_to_end_the_php_cobertura_fixture_by_branch_warns_that_it_has_no_branch_coverage(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.coberturaFixtureIn(dir);
+
+        final int exit = runWithRealFactories("--coverage-report", project.coberturaReport().toString(),
+                "--threshold", "5", "--coverage", "branch", "--html", dir.resolve("x.html").toString());
+
+        assertEquals(1, exit);
+        assertEquals("fast-crap: %s has no branch coverage; its functions score 100%% if called, else 0%%\n"
+                .formatted(project.coberturaReport()), text(err));
+    }
+
+    @Test
     void end_to_end_one_javascript_function_exits_zero(@TempDir Path dir) throws Exception {
         final Path report = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
                 .istanbul(IstanbulProject.THIN_COVERAGE).writeReport();
@@ -535,6 +548,21 @@ class CommandRunTest {
 
         assertEquals(1, exit);
         assertTrue(text(out).contains("Scored 9 methods: 1 above the threshold (11.1%), highest 12.0, CRAP load 3.6"));
+        assertEquals("", text(err));
+    }
+
+    @Test
+    void end_to_end_the_javascript_fixture_by_branch_scores_format_price_half_covered(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+
+        final int exit = runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "2.4",
+                "--coverage", "branch", "--html", dir.resolve("x.html").toString());
+
+        assertEquals(1, exit);
+        assertTrue(text(out).startsWith("fast-crap dev -- coverage: branch, threshold: 2.4\n"), text(out));
+        assertTrue(text(out).contains("Scored 9 methods: 4 above the threshold (44.4%), highest 12.0, CRAP load 8.6"),
+                text(out));
         assertEquals("", text(err));
     }
 

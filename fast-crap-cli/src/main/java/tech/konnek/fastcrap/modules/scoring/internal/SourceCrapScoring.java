@@ -15,6 +15,9 @@ public final class SourceCrapScoring implements SourceScoring {
     private static final String LINE_COVERAGE_WARNING = "fast-crap: %s is a Cobertura report, which has no "
             + "statements; its files are scored by line coverage";
 
+    private static final String NO_BRANCH_WARNING = "fast-crap: %s has no branch coverage; its functions score 100%% "
+            + "if called, else 0%%";
+
     private final CoverageReader coverage;
 
     private final FunctionLister lister;
@@ -30,7 +33,7 @@ public final class SourceCrapScoring implements SourceScoring {
         final CoverageSet set = read(request, new SourcePaths(request.sourceRoots()), warnings);
         final List<MethodScore> scores = new ArrayList<>();
         for (FileCoverage file : set.files()) {
-            scores.addAll(scores(file, request.threshold(), warnings));
+            scores.addAll(scores(file, request.threshold(), request.coverage(), warnings));
         }
         if (scores.isEmpty()) {
             throw new InvalidInput("fast-crap: no functions to score in " + request.coverageReports().stream()
@@ -44,12 +47,24 @@ public final class SourceCrapScoring implements SourceScoring {
         final CoverageSet set = new CoverageSet();
         for (Path report : request.coverageReports()) {
             final CoverageFiles read = files(report);
-            if (read.lineOnly()) {
-                warnings.add(LINE_COVERAGE_WARNING.formatted(report));
-            }
+            warn(read, request.coverage(), report, warnings);
             set.add(resolved(read.files(), paths, request.filter(), report));
         }
         return set;
+    }
+
+    private static void warn(CoverageFiles read, CoverageKind kind, Path report, List<String> warnings) {
+        switch (kind) {
+            case INSTRUCTION -> addIf(read.lineOnly(), LINE_COVERAGE_WARNING, report, warnings);
+            case LINE -> { }
+            case BRANCH -> addIf(!read.hasBranches(), NO_BRANCH_WARNING, report, warnings);
+        }
+    }
+
+    private static void addIf(boolean warned, String text, Path report, List<String> warnings) {
+        if (warned) {
+            warnings.add(text.formatted(report));
+        }
     }
 
     private List<FileCoverage> resolved(List<FileCoverage> files, SourcePaths paths, ClassFilter filter,
@@ -72,7 +87,7 @@ public final class SourceCrapScoring implements SourceScoring {
         if (read && found.isEmpty()) {
             throw paths.missing(file.file(), report);
         }
-        return Optional.of(new FileCoverage(where, file.statements(), file.calls()));
+        return Optional.of(new FileCoverage(where, file.statements(), file.calls(), file.branches()));
     }
 
     private static Optional<Path> found(boolean read, Path named, SourcePaths paths) {
@@ -104,8 +119,8 @@ public final class SourceCrapScoring implements SourceScoring {
         return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(report, cause));
     }
 
-    private List<MethodScore> scores(FileCoverage file, double threshold, List<String> warnings)
-            throws InvalidInput {
+    private List<MethodScore> scores(FileCoverage file, double threshold, CoverageKind kind,
+            List<String> warnings) throws InvalidInput {
         final String shown = SourcePaths.shown(file.file());
         if (!lister.reads(shown)) {
             warnings.add("fast-crap: skipped %s -- not a PHP, JavaScript or TypeScript file".formatted(shown));
@@ -116,7 +131,7 @@ public final class SourceCrapScoring implements SourceScoring {
             if (lister.generated(shown, source)) {
                 return List.of();
             }
-            return scored(lister.functions(shown, source), file, threshold);
+            return scored(lister.functions(shown, source), file, threshold, kind);
         } catch (UnparseableSource e) {
             return unparsed(shown, e.at(), e.getMessage(), threshold, warnings);
         } catch (ParseInterrupted e) {
@@ -142,10 +157,11 @@ public final class SourceCrapScoring implements SourceScoring {
         }
     }
 
-    private static List<MethodScore> scored(List<SourceFunction> functions, FileCoverage file, double threshold) {
+    private static List<MethodScore> scored(List<SourceFunction> functions, FileCoverage file, double threshold,
+            CoverageKind kind) {
         final List<MethodScore> scores = new ArrayList<>();
         for (Map.Entry<SourceFunction, FileCoverage> owned : Ownership.split(functions, file).entrySet()) {
-            scores.add(score(owned.getKey(), owned.getValue(), threshold));
+            scores.add(score(owned.getKey(), owned.getValue(), threshold, kind));
         }
         return scores;
     }
@@ -155,8 +171,9 @@ public final class SourceCrapScoring implements SourceScoring {
                 NOT_PARSED_FACTOR * threshold, NOT_PARSED_FACTOR, true);
     }
 
-    private static MethodScore score(SourceFunction function, FileCoverage owned, double threshold) {
-        final double ratio = Coverage.sourceRatio(owned.statements(), owned.calls());
+    private static MethodScore score(SourceFunction function, FileCoverage owned, double threshold,
+            CoverageKind kind) {
+        final double ratio = Coverage.sourceRatio(kind, owned);
         final double crap = Crap.score(function.complexity(), ratio);
         final MethodId id = new MethodId(function.container(), function.name(), "", function.displayName(),
                 function.file());

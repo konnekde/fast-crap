@@ -14,6 +14,12 @@ public final class CoberturaFormat implements CoverageReader {
 
     private static final Pattern DIGITS = Pattern.compile("[0-9]{1,18}");
 
+    private static final String MALFORMED_CONDITIONS = "a line has condition-coverage=\"%s\", which is not "
+            + "\"<percent> (<covered>/<total>)\" with covered at most total";
+
+    private static final String TOO_MANY_BRANCHES = "a line has condition-coverage=\"%s\", which counts more than "
+            + "%d branches";
+
     private static final String CLASS = "class";
 
     private static final String METHOD = "method";
@@ -113,10 +119,24 @@ public final class CoberturaFormat implements CoverageReader {
             final long hits = counted(xml, "hits", 0, Long.MAX_VALUE, "a count");
             if (!inMethod) {
                 current.statements.merge(at, hits, Math::max);
+                current.addBranches(branches(xml, at));
             } else if (!callRead) {
                 current.calls.merge(at, hits, Math::max);
                 callRead = true;
             }
+        }
+
+        private static Map<Branch.Id, Long> branches(XMLStreamReader xml, Position at) throws UnreadableReport {
+            final String value = xml.getAttributeValue(null, "condition-coverage");
+            if (value == null) {
+                return Map.of();
+            }
+            final Conditions conditions = Conditions.of(value).orElseThrow(() -> new UnreadableReport(
+                    MALFORMED_CONDITIONS.formatted(value)));
+            if (conditions.total() > Branch.MOST_ARMS_ON_A_LINE) {
+                throw new UnreadableReport(TOO_MANY_BRANCHES.formatted(value, Branch.MOST_ARMS_ON_A_LINE));
+            }
+            return Branch.armsOnLine(at, conditions.covered(), conditions.total());
         }
 
         private Path located(String filename) {
@@ -155,8 +175,14 @@ public final class CoberturaFormat implements CoverageReader {
 
         private final Map<Position, Long> calls = new TreeMap<>();
 
+        private final Map<Branch.Id, Long> branches = new LinkedHashMap<>();
+
+        void addBranches(Map<Branch.Id, Long> arms) {
+            arms.forEach((arm, hits) -> branches.merge(arm, hits, Math::max));
+        }
+
         FileCoverage coverage(Path file) {
-            return new FileCoverage(file, Count.of(statements), Count.of(calls));
+            return new FileCoverage(file, Count.of(statements), Count.of(calls), Branch.of(branches));
         }
     }
 }

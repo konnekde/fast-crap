@@ -9,6 +9,10 @@ public record CoverageFiles(List<FileCoverage> files, boolean lineOnly) {
         files = List.copyOf(files);
     }
 
+    public boolean hasBranches() {
+        return files.stream().anyMatch(file -> !file.branches().isEmpty());
+    }
+
     public static CoverageFiles ofStatements(List<FileCoverage> files) {
         return new CoverageFiles(files, false);
     }

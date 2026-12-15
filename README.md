@@ -464,10 +464,26 @@ npx nyc --reporter=cobertura npm test
 java -jar fast-crap-cli-<version>-all.jar --coverage-report build/cobertura.xml --threshold 30
 ```
 
-A Cobertura report counts lines, not statements, so each Cobertura report gives one warning on the
-error stream, before the header: `fast-crap: build/cobertura.xml is a Cobertura report, which has no
-statements; its files are scored by line coverage`. Clover, Cobertura and Istanbul reports can be
-given in one run.
+Under `--coverage instruction`, a Cobertura report counts lines, not statements, so each Cobertura
+report gives one warning on the error stream, before the header: `fast-crap: build/cobertura.xml is a
+Cobertura report, which has no statements; its files are scored by line coverage`. `--coverage line`
+and `--coverage branch` give no such warning. Clover, Cobertura and Istanbul reports can be given in
+one run.
+
+`--coverage` says what a function's coverage counts in a report:
+
+| `--coverage` | Ratio | A function without any |
+|---|---|---|
+| `instruction` (default) | covered statements / statements (Cobertura: lines) | 1.0 if the function ran, else 0.0 |
+| `line` | covered lines / lines: a line is covered when any statement on it ran | 1.0 if the function ran, else 0.0 |
+| `branch` | covered branches / branches | no branches: 1.0 if the function ran, else 0.0 |
+
+A function whose call count is 0 scores 0% under every kind, and a function with no branches and no
+call count in the report (nothing says it ran) scores 0% under `branch`. A report with no branch
+entry at all (PHPUnit's Clover and Cobertura, an Istanbul report without `branchMap`) gives one
+warning per report, before the header, when `--coverage branch` is asked for: `fast-crap:
+build/clover.xml has no branch coverage; its functions score 100% if called, else 0%`. Its functions
+then score all or nothing; a report with branches in only some files gives no warning.
 
 A pipeline that runs the tests in a container writes a report that names the sources by the
 container's paths (`/app/src/Parser.php`), which do not exist on the runner. `--sources <dir>` says
@@ -537,6 +553,15 @@ java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --s
 - A function whose call count in the report is 0 scores 0% coverage, whatever its statements
   say. A function called at least once is scored by its statements.
 
+Clover:
+
+- A `type="cond"` line is a statement and a line with its `count`, and has `truecount + falsecount`
+  branches of which `truecount` are hit; istanbul-reports writes it (Vitest, Jest, c8, nyc), PHPUnit
+  does not.
+- A file is named by its `path` attribute when it has one (istanbul-reports writes `name="cart.js"
+  path="/app/src/cart.js"`), else by `name`. That writer has no `type="method"` lines, so a function
+  has no call count there: one without statements or branches scores 0%.
+
 Cobertura:
 
 - The report is recognised by its root `coverage` whose first child is `sources` or `packages`;
@@ -546,8 +571,13 @@ Cobertura:
   from the working directory.
 - The statements of a function are the `<line>`s of its class's `<lines>` that it holds; a
   `<method>`'s lines only give its call count: its first `<line>`. A function with 0 hits scores
-  0%, whatever its lines say. A `<line>` with `branch="true"` counts as a line; branch data is not
-  read.
+  0%, whatever its lines say. A `<line>` counts as a line whatever its `branch` attribute says.
+- `--coverage branch` reads `condition-coverage="50% (1/2)"` on any `<line>` of a class's `<lines>`
+  as 2 branches of which 1 is hit: the `(covered/total)` is read, the percent is not, and `(0/0)` is
+  no branch. A value that is not `<percent> (<covered>/<total>)` with covered at most total and at
+  most 18 digits each is a read error. A `<method>`'s lines and nested `<conditions>` are not read.
+  Cobertura says how many branches of a line ran, not which: two reports of one line give the larger
+  count, not their union.
 - Lines carry no columns, so a line's count goes to every innermost function that holds the line.
   Three limits follow, and the Istanbul `coverage-final.json` avoids them for JavaScript and
   TypeScript: an outer one-line function that holds a nested one gets no count and scores 0%;
@@ -574,6 +604,16 @@ JavaScript:
   The V8-based providers (Vitest's `v8`, c8) write every statement as a whole line and leave out
   the arrow callbacks that sit inside another function; all functions on a line then share that
   line's statements. Vitest's `istanbul` provider, Jest and nyc write exact positions.
+- `--coverage line` takes a function's lines from its statements: the lines they start on, a line
+  being covered when any statement on it ran. A statement is held by the innermost function around
+  its start, so two functions on one line each get their own.
+- `--coverage branch` reads `branchMap` and `b`: every count of `b` is one branch (an `if`'s two
+  arms, each `case`, the operands of `&&`, `||` and `??`, `?:`, a default parameter), held by the
+  function around the start of its construct, `branchMap[].loc.start`. A branch that starts exactly
+  where a function starts is that function's. The V8-based providers (Vitest 3's `v8`, Jest with
+  `coverageProvider: 'v8'`, c8) write blocks, not arms: a function body is one block, so a function
+  with no `if` has one branch, hit when it ran. Vitest 4's `v8` provider and the babel-based ones
+  (Vitest's `istanbul` provider, Jest, nyc) write the arms and their kinds.
 - A function whose call count in `f` is 0 scores 0% coverage, whatever its statements say: the
   V8-based providers mark the declaration line of a one-line function as run even when the
   function never was. A function called at least once is scored by its statements.

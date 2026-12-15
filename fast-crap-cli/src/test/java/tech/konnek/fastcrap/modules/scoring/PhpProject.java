@@ -37,6 +37,8 @@ public final class PhpProject {
 
     private final List<String> classes = new ArrayList<>();
 
+    private CoverageKind kind = CoverageKind.INSTRUCTION;
+
     private Path current;
 
     private PhpProject(Path dir) {
@@ -89,6 +91,11 @@ public final class PhpProject {
         return "<line num=\"%d\" type=\"stmt\" count=\"%d\"/>".formatted(line, count);
     }
 
+    public static String cond(int line, long count, long truecount, long falsecount) {
+        return "<line num=\"%d\" type=\"cond\" count=\"%d\" truecount=\"%d\" falsecount=\"%d\"/>"
+                .formatted(line, count, truecount, falsecount);
+    }
+
     public static String method(int line, String name, long count) {
         return ("<line num=\"%d\" type=\"method\" name=\"%s\" visibility=\"public\" complexity=\"1\" crap=\"1\" "
                 + "count=\"%d\"/>").formatted(line, name, count);
@@ -117,6 +124,11 @@ public final class PhpProject {
     public PhpProject cloverInPackage(String... lines) {
         files.add("<package name=\"App\"><file name=\"%s\">%s</file></package>".formatted(
                 current.toAbsolutePath(), String.join("", lines)));
+        return this;
+    }
+
+    public PhpProject coverage(CoverageKind coverageKind) {
+        kind = coverageKind;
         return this;
     }
 
@@ -193,6 +205,6 @@ public final class PhpProject {
     public ScoringResult scoreReportsFiltered(ClassFilter filter, List<Path> sourceRoots, double threshold,
             Path... reports) throws InvalidInput {
         return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
-                threshold, CoverageKind.INSTRUCTION, filter));
+                threshold, kind, filter));
     }
 }

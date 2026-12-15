@@ -41,7 +41,16 @@ class IstanbulReportTest {
     }
 
     private static ScoringResult scored(Path dir, byte[] report) throws Exception {
-        final IstanbulProject project = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE);
+        return scored(dir, report, CoverageKind.INSTRUCTION);
+    }
+
+    private static ScoringResult scored(Path dir, String report, CoverageKind kind) throws Exception {
+        return scored(dir, report.getBytes(StandardCharsets.UTF_8), kind);
+    }
+
+    private static ScoringResult scored(Path dir, byte[] report, CoverageKind kind) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
+                .coverage(kind);
         project.writeReport(report);
         return project.scoreReports(30.0, project.report());
     }
@@ -82,6 +91,15 @@ class IstanbulReportTest {
                 + ",\"statementMap\":" + statementMap + ",\"s\":" + s + ",\"fnMap\":" + fnMap + ",\"f\":" + f + "}";
     }
 
+    private static String entry(Path dir, String branchMap, String b) throws IOException {
+        final String one = entry(dir, ONE_STATEMENT, "{\"0\":1}", ONE_FUNCTION, "{\"0\":1}");
+        return one.substring(0, one.length() - 1) + ",\"branchMap\":" + branchMap + ",\"b\":" + b + "}";
+    }
+
+    private static String branchLoc(int line, int column) {
+        return "{\"loc\":{\"start\":" + position(line, column) + ",\"end\":" + position(line, column + 1) + "}}";
+    }
+
     @Test
     void one_function_coverage_is_read(@TempDir Path dir) throws Exception {
         final ScoringResult result = IstanbulProject.at(dir).file("src/one.js", IstanbulProject.THIN_SOURCE)
@@ -103,21 +121,105 @@ class IstanbulReportTest {
         assertEquals(List.of(), result.warnings());
     }
 
-    @Test
-    void the_whole_line_statements_of_a_v8_report_give_each_function_the_lines_it_holds(@TempDir Path dir)
-            throws Exception {
-        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+    private static final Map<String, Double> JAVASCRIPT_FIXTURE_BY_STATEMENT = Map.of(
+            "/src/cart.js#Cart.constructor", 1.0, "/src/cart.js#Cart.describe", 0.0,
+            "/src/cart.js#Cart.get count", 0.0, "/src/cart.js#Cart.total", 1.0,
+            "/src/cart.js#Cart.total$arrow@13", 1.0, "/src/cart.js#Cart.total$arrow@14:34", 1.0,
+            "/src/cart.js#Cart.total$arrow@14:67", 1.0, "/src/format.js#clamp", 0.0,
+            "/src/format.js#formatPrice", 4.0 / 6);
+
+    private static final Map<String, Double> JAVASCRIPT_FIXTURE_BY_BRANCH = Map.of(
+            "/src/cart.js#Cart.constructor", 1.0, "/src/cart.js#Cart.describe", 0.0,
+            "/src/cart.js#Cart.get count", 0.0, "/src/cart.js#Cart.total", 1.0,
+            "/src/cart.js#Cart.total$arrow@13", 1.0, "/src/cart.js#Cart.total$arrow@14:34", 1.0,
+            "/src/cart.js#Cart.total$arrow@14:67", 1.0, "/src/format.js#clamp", 0.0,
+            "/src/format.js#formatPrice", 0.5);
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("javascriptFixtureRows")
+    void the_whole_line_statements_of_a_v8_report_give_each_function_the_lines_it_holds(String label,
+            CoverageKind kind, Map<String, Double> expected, @TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir).coverage(kind);
 
         final ScoringResult result = project.scoreReports(5.0, project.report());
 
-        assertEquals(Map.of("/src/cart.js#Cart.constructor", 1.0, "/src/cart.js#Cart.describe", 0.0,
-                "/src/cart.js#Cart.get count", 0.0, "/src/cart.js#Cart.total", 1.0,
-                "/src/cart.js#Cart.total$arrow@13", 1.0, "/src/cart.js#Cart.total$arrow@14:34", 1.0,
-                "/src/cart.js#Cart.total$arrow@14:67", 1.0, "/src/format.js#clamp", 0.0,
-                "/src/format.js#formatPrice", 4.0 / 6),
-                result.scores().stream().collect(Collectors.toMap(
-                        score -> score.id().displayName().substring(dir.toString().length()),
-                        MethodScore::coverage)));
+        assertEquals(expected, coverageByName(result, dir));
+    }
+
+    static Stream<Arguments> javascriptFixtureRows() {
+        return Stream.of(
+                Arguments.of("by instruction", CoverageKind.INSTRUCTION, JAVASCRIPT_FIXTURE_BY_STATEMENT),
+                Arguments.of("by line the statements, as v8 writes one per line", CoverageKind.LINE,
+                        JAVASCRIPT_FIXTURE_BY_STATEMENT),
+                Arguments.of("by branch: formatPrice runs its body and not its if", CoverageKind.BRANCH,
+                        JAVASCRIPT_FIXTURE_BY_BRANCH));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("nycFixtureRows")
+    void the_nyc_fixture_with_babels_exact_positions_and_shapes(String label, CoverageKind kind,
+            Map<String, Double> expected, @TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.nycFixtureIn(dir).coverage(kind);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(expected, coverageByName(result, dir));
+    }
+
+    static Stream<Arguments> nycFixtureRows() {
+        return Stream.of(
+                Arguments.of("by instruction: kind runs 2 of its 4 statements", CoverageKind.INSTRUCTION,
+                        Map.of("/src/shapes.js#pick", 1.0, "/src/shapes.js#kind", 0.5, "/src/shapes.js#greet", 1.0)),
+                Arguments.of("by line: one statement per line, as by instruction", CoverageKind.LINE,
+                        Map.of("/src/shapes.js#pick", 1.0, "/src/shapes.js#kind", 0.5, "/src/shapes.js#greet", 1.0)),
+                Arguments.of("by branch: pick 5 of 6 arms, kind 1 of 3, greet's default never taken",
+                        CoverageKind.BRANCH,
+                        Map.of("/src/shapes.js#pick", 5.0 / 6, "/src/shapes.js#kind", 1.0 / 3,
+                                "/src/shapes.js#greet", 0.0)));
+    }
+
+    @Test
+    void the_typescript_fixture_by_branch_leaves_the_class_wide_block_out_of_every_row(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.typescriptFixtureIn(dir).coverage(CoverageKind.BRANCH);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(Map.ofEntries(Map.entry("/src/cart.ts#Cart.describe", 0.0),
+                Map.entry("/src/cart.ts#Cart.total", 1.0 / 3), Map.entry("/src/cart.ts#Cart.total$arrow@34:34", 1.0),
+                Map.entry("/src/format.ts#formatPrice", 0.5), Map.entry("/src/cart.ts#Cart.add", 0.5),
+                Map.entry("/src/cart.ts#Cart.constructor", 1.0), Map.entry("/src/cart.ts#Cart.get count", 1.0),
+                Map.entry("/src/cart.ts#Cart.onClick", 0.0), Map.entry("/src/cart.ts#Cart.total$arrow@33", 1.0),
+                Map.entry("/src/cart.ts#Cart.total$arrow@34:75", 1.0), Map.entry("/src/cart.ts#log", 1.0),
+                Map.entry("/src/shape.ts#Circle.area", 1.0), Map.entry("/src/shape.ts#Circle.constructor", 1.0),
+                Map.entry("/src/shape.ts#Shape.describe", 1.0), Map.entry("/src/shape.ts#first", 1.0)),
+                coverageByName(result, dir));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("reactFixtureRows")
+    void the_react_fixture_by_line_and_by_branch(String label, CoverageKind kind, Map<String, Double> expected,
+            @TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.reactFixtureIn(dir).coverage(kind);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(expected, coverageByName(result, dir));
+    }
+
+    static Stream<Arguments> reactFixtureRows() {
+        return Stream.of(
+                Arguments.of("by line the statements, as v8 writes one per line", CoverageKind.LINE,
+                        Map.of("/src/Menu.tsx#Menu", 10.0 / 13, "/src/Menu.tsx#Menu$arrow@11", 0.0,
+                                "/src/Menu.tsx#Menu$arrow@16", 0.0, "/src/Menu.tsx#Menu$arrow@19", 0.0,
+                                "/src/Badges.jsx#Badges", 1.0, "/src/Badges.jsx#Badges$arrow@4", 1.0,
+                                "/src/List.tsx#List", 1.0, "/src/List.tsx#List$arrow@5", 1.0)),
+                Arguments.of("by branch: Menu runs its body only; an arrow's own block is the arrow's",
+                        CoverageKind.BRANCH,
+                        Map.of("/src/Menu.tsx#Menu", 0.2, "/src/Menu.tsx#Menu$arrow@11", 0.0,
+                                "/src/Menu.tsx#Menu$arrow@16", 0.0, "/src/Menu.tsx#Menu$arrow@19", 0.0,
+                                "/src/Badges.jsx#Badges", 1.0, "/src/Badges.jsx#Badges$arrow@4", 1.0,
+                                "/src/List.tsx#List", 1.0, "/src/List.tsx#List$arrow@5", 1.0)));
     }
 
     @Test
@@ -340,11 +442,13 @@ class IstanbulReportTest {
                 + "\"b\":{\"0\":[1,0]},\"inputSourceMap\":{\"version\":3,\"sources\":[\"a.ts\"],"
                 + "\"sourcesContent\":[\"" + "x".repeat(1_000_000) + "\"],\"mappings\":\"AAAA\"}";
 
-        final ScoringResult result = scored(dir,
-                "{" + thinEntry(file.toString(), "{\"line\":1,\"column\":null}", extra) + "}");
+        final String report = "{" + thinEntry(file.toString(), "{\"line\":1,\"column\":null}", extra) + "}";
+
+        final ScoringResult result = scored(dir, report);
 
         assertEquals(1.0, ScoreRows.row(result, file + "#one").coverage());
         assertEquals(List.of(), result.warnings());
+        assertEquals(0.5, ScoreRows.row(scored(dir, report, CoverageKind.BRANCH), file + "#one").coverage());
     }
 
     @Test
@@ -593,5 +697,145 @@ class IstanbulReportTest {
         final String one = thinEntry(dir.resolve("src/one.js").toString(), position(1, 18), "");
 
         assertCannotRead(dir, refused(dir, "{" + one + "} {}").getMessage());
+    }
+
+    private static Map<String, Double> coverageByName(ScoringResult result, Path file) {
+        return result.scores().stream().collect(Collectors.toMap(
+                score -> score.id().displayName().substring(file.toString().length()), MethodScore::coverage));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("lineRows")
+    void lines_are_taken_by_position_and_then_collapsed(String label, String source,
+            List<IstanbulProject.Hit> hits, Map<String, Double> expected, @TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/a.js", source).istanbul(hits)
+                .coverage(CoverageKind.LINE).score(30.0);
+
+        assertEquals(expected, coverageByName(result, dir.resolve("src/a.js")));
+    }
+
+    static Stream<Arguments> lineRows() {
+        return Stream.of(
+                Arguments.of("two arrows on one line each take their own statements",
+                        "const f = () => a; const g = () => b;\n",
+                        List.of(IstanbulProject.call(1, 10, 1), IstanbulProject.call(1, 29, 1),
+                                IstanbulProject.stmt(1, 0, 1), IstanbulProject.stmt(1, 16, 1),
+                                IstanbulProject.stmt(1, 19, 1), IstanbulProject.stmt(1, 35, 0)),
+                        Map.of("#f", 1.0, "#g", 0.0)),
+                Arguments.of("an arrow nested on its outer function's line takes only its own statements",
+                        "function outer() { return () => a(); }\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.call(1, 26, 1),
+                                IstanbulProject.stmt(1, 19, 1), IstanbulProject.stmt(1, 32, 0)),
+                        Map.of("#outer", 1.0, "#outer$arrow@1", 0.0)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("branchRows")
+    void branches_are_held_by_the_function_that_holds_their_construct(String label, String source,
+            List<IstanbulProject.Hit> hits, Map<String, Double> expected, @TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/a.js", source).istanbul(hits)
+                .coverage(CoverageKind.BRANCH).score(30.0);
+
+        assertEquals(expected, coverageByName(result, dir.resolve("src/a.js")));
+    }
+
+    static Stream<Arguments> branchRows() {
+        return Stream.of(
+                Arguments.of("a branch exactly at an arrow's start is the arrow's, like its call",
+                        "function f(x) {\n  run(() => x ? 1 : 2);\n  return x ? 3 : 4;\n}\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.call(2, 6, 1),
+                                IstanbulProject.branch(2, 6, 1L), IstanbulProject.branch(2, 12, 0L),
+                                IstanbulProject.branch(3, 9, 1L)),
+                        Map.of("#f", 1.0, "#f$arrow@2", 0.5)),
+                Arguments.of("two constructs starting at one position stay two sets of arms",
+                        "function f(a, b) { return a || b ? 1 : 2; }\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.branch(1, 26, 1L, 1L),
+                                IstanbulProject.branch(1, 26, 1L, 0L)),
+                        Map.of("#f", 0.75)),
+                Arguments.of("a switch of three cases is three arms",
+                        "function f(a) {\n  switch (a) {\n    case 1: return 1;\n    case 2: return 2;\n"
+                                + "    default: return 3;\n  }\n}\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.branch(2, 2, 1L, 0L, 0L)),
+                        Map.of("#f", 1.0 / 3)));
+    }
+
+    @Test
+    void a_default_argument_is_a_branch_the_complexity_does_not_count(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file("src/a.js", "function f(a = 1) { return a; }\n")
+                .istanbul(IstanbulProject.call(1, 9, 1), IstanbulProject.stmt(1, 20, 1),
+                        IstanbulProject.branch(1, 15, 0L));
+        final String row = dir.resolve("src/a.js") + "#f";
+
+        final MethodScore byBranch = ScoreRows.row(project.coverage(CoverageKind.BRANCH).score(30.0), row);
+        final MethodScore byInstruction = ScoreRows.row(project.coverage(CoverageKind.INSTRUCTION).score(30.0), row);
+
+        assertEquals(0.0, byBranch.coverage());
+        assertEquals(1.0, byInstruction.coverage());
+        assertEquals(1, byInstruction.complexity());
+    }
+
+    @Test
+    void an_implicit_else_without_a_position_is_one_more_arm_held_at_the_construct(@TempDir Path dir)
+            throws Exception {
+        final String implicitElse = "{\"loc\":{\"start\":" + position(1, 17) + ",\"end\":" + position(1, 27)
+                + "},\"type\":\"if\",\"locations\":[{\"start\":" + position(1, 17) + ",\"end\":" + position(1, 27)
+                + "},{\"start\":{},\"end\":{}}],\"line\":1}";
+
+        final ScoringResult result = scored(dir, "{" + entry(dir, "{\"0\":" + implicitElse + "}", "{\"0\":[1,0]}")
+                + "}", CoverageKind.BRANCH);
+
+        assertEquals(0.5, ScoreRows.row(result, dir.resolve("src/one.js") + "#one").coverage());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("malformedBranches")
+    void a_malformed_branch_is_a_read_error_with_its_cause(String label, String branchMap, String b, String cause,
+            @TempDir Path dir) throws Exception {
+        assertEquals(cannotRead(dir, cause), refused(dir, "{" + entry(dir, branchMap, b) + "}").getMessage());
+    }
+
+    static Stream<Arguments> malformedBranches() {
+        final String notCount = "b 3[1] is not a whole number of at least 0";
+        final String three = "{\"3\":" + branchLoc(1, 17) + "}";
+        return Stream.of(
+                Arguments.of("a negative arm count", three, "{\"3\":[1,-1]}", notCount),
+                Arguments.of("an arm count with a fraction", three, "{\"3\":[1,1.5]}", notCount),
+                Arguments.of("an arm count as a string", three, "{\"3\":[1,\"1\"]}", notCount),
+                Arguments.of("an arm count of null", three, "{\"3\":[1,null]}", notCount),
+                Arguments.of("a b entry that is not a list", three, "{\"3\":1}", "b 3 is not a list"),
+                Arguments.of("a key repeated in b", "{\"0\":" + branchLoc(1, 17) + "}", "{\"0\":[1],\"0\":[1]}",
+                        "b repeats the key 0"),
+                Arguments.of("a b key without a branchMap entry", "{}", "{\"3\":[1]}",
+                        "b 3 has no branchMap entry"),
+                Arguments.of("a branchMap key without a b count", three, "{}", "branchMap 3 has no b count"),
+                Arguments.of("a branchMap entry without loc", "{\"0\":{\"type\":\"if\"}}", "{\"0\":[1]}",
+                        "branchMap 0 has no loc"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"b", "branchMap"})
+    void a_branch_key_repeated_in_an_entry_is_a_read_error(String key, @TempDir Path dir) throws Exception {
+        final String one = entry(dir, "{}", "{}");
+        final String repeated = "{" + one.substring(0, one.length() - 1) + ",\"" + key + "\":{}}}";
+
+        assertEquals(cannotRead(dir, "an entry repeats the key " + key), refused(dir, repeated).getMessage());
+    }
+
+    @Test
+    void an_arm_list_that_is_empty_is_no_branch_and_no_error(@TempDir Path dir) throws Exception {
+        final ScoringResult result = scored(dir, "{" + entry(dir, "{\"3\":" + branchLoc(1, 17) + "}",
+                "{\"3\":[]}") + "}", CoverageKind.BRANCH);
+
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.js") + "#one").coverage());
+    }
+
+    @Test
+    void an_entry_with_neither_branchMap_nor_b_has_no_branches_and_is_no_error(@TempDir Path dir)
+            throws Exception {
+        final String report = "{" + thinEntry(dir.resolve("src/one.js").toString(), position(1, 18), "") + "}";
+
+        final ScoringResult result = scored(dir, report, CoverageKind.BRANCH);
+
+        assertEquals(1.0, ScoreRows.row(result, dir.resolve("src/one.js") + "#one").coverage());
     }
 }

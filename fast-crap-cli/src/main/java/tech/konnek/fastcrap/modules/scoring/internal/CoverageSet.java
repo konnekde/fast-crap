@@ -19,7 +19,14 @@ final class CoverageSet {
 
     private static FileCoverage sum(FileCoverage first, FileCoverage second) {
         return new FileCoverage(first.file(), added(first.statements(), second.statements()),
-                added(first.calls(), second.calls()));
+                added(first.calls(), second.calls()), addedBranches(first.branches(), second.branches()));
+    }
+
+    private static List<Branch> addedBranches(List<Branch> first, List<Branch> second) {
+        final Map<Branch.Id, Long> hits = new LinkedHashMap<>();
+        first.forEach(branch -> hits.merge(branch.id(), branch.hits(), Long::sum));
+        second.forEach(branch -> hits.merge(branch.id(), branch.hits(), Long::sum));
+        return Branch.of(hits);
     }
 
     private static List<Count> added(List<Count> first, List<Count> second) {

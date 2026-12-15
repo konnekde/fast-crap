@@ -23,7 +23,8 @@ final class Entry {
 
     private static final String LINE = "line";
 
-    private static final Set<String> READ = Set.of(PATH, STATEMENT_MAP, "s", FN_MAP, "f");
+    private static final Set<String> READ = Set.of(PATH, STATEMENT_MAP, "s", FN_MAP, "f", Branches.MAP,
+            Branches.COUNTS);
 
     private String path;
 
@@ -34,6 +35,8 @@ final class Entry {
     private Map<String, Span> fnMap = Map.of();
 
     private Map<String, Long> functions = Map.of();
+
+    private final Branches branches = new Branches();
 
     Entry(String key) {
         path = key;
@@ -56,9 +59,15 @@ final class Entry {
             case PATH -> path = json.getText();
             case STATEMENT_MAP -> statementMap = spans(json, name, START);
             case "s" -> statements = counts(json, name);
+            default -> functionField(json, name);
+        }
+    }
+
+    private void functionField(JsonParser json, String name) throws IOException {
+        switch (name) {
             case FN_MAP -> fnMap = spans(json, name, DECL);
             case "f" -> functions = counts(json, name);
-            default -> json.skipChildren();
+            default -> branches.field(json, name);
         }
     }
 
@@ -69,7 +78,7 @@ final class Entry {
         partners(STATEMENT_MAP, statementMap.keySet(), "s", statements.keySet());
         partners(FN_MAP, fnMap.keySet(), "f", functions.keySet());
         return Optional.of(new FileCoverage(location(), hits(lineShaped(statementMap), statements),
-                hits(starts(fnMap), functions)));
+                hits(starts(fnMap), functions), branches.hits()));
     }
 
     private Path location() throws IOException {
@@ -80,7 +89,7 @@ final class Entry {
         }
     }
 
-    private static void partners(String mapName, Set<String> mapped, String countName, Set<String> counted)
+    static void partners(String mapName, Set<String> mapped, String countName, Set<String> counted)
             throws IOException {
         for (String key : counted) {
             if (!mapped.contains(key)) {
@@ -114,12 +123,12 @@ final class Entry {
         return Count.of(hits);
     }
 
-    private static Map<String, Span> spans(JsonParser json, String mapName, String startName) throws IOException {
+    static Map<String, Span> spans(JsonParser json, String mapName, String startName) throws IOException {
         final Map<String, Span> spans = new LinkedHashMap<>();
         while (json.nextToken() == JsonToken.FIELD_NAME) {
             final String key = json.currentName();
             json.nextToken();
-            final Span span = spanOf(json);
+            final Span span = spanOf(json, startName);
             if (span.start() == null) {
                 throw new IOException("%s %s has no %s".formatted(mapName, key, startName));
             }
@@ -130,7 +139,7 @@ final class Entry {
         return spans;
     }
 
-    private static Span spanOf(JsonParser json) throws IOException {
+    private static Span spanOf(JsonParser json, String nested) throws IOException {
         Span span = new Span(null, 0);
         while (json.nextToken() == JsonToken.FIELD_NAME) {
             final String name = json.currentName();
@@ -138,10 +147,14 @@ final class Entry {
             switch (name) {
                 case START -> span = new Span(position(json), span.endLine());
                 case "end" -> span = new Span(span.start(), lineOf(json));
-                case DECL -> span = spanOf(json);
-                default -> json.skipChildren();
+                default -> span = name.equals(nested) ? spanOf(json, START) : skipped(json, span);
             }
         }
+        return span;
+    }
+
+    private static Span skipped(JsonParser json, Span span) throws IOException {
+        json.skipChildren();
         return span;
     }
 
@@ -178,17 +191,22 @@ final class Entry {
         final Map<String, Long> counts = new LinkedHashMap<>();
         while (json.nextToken() == JsonToken.FIELD_NAME) {
             final String key = json.currentName();
-            if (json.nextToken() != JsonToken.VALUE_NUMBER_INT || json.getLongValue() < 0) {
-                throw new IOException("%s %s is not a whole number of at least 0".formatted(name, key));
-            }
-            if (counts.put(key, json.getLongValue()) != null) {
+            json.nextToken();
+            if (counts.put(key, wholeNumber(json, "%s %s".formatted(name, key))) != null) {
                 throw repeated(name, key);
             }
         }
         return counts;
     }
 
-    private static IOException repeated(String where, String key) {
+    static long wholeNumber(JsonParser json, String what) throws IOException {
+        if (json.currentToken() != JsonToken.VALUE_NUMBER_INT || json.getLongValue() < 0) {
+            throw new IOException("%s is not a whole number of at least 0".formatted(what));
+        }
+        return json.getLongValue();
+    }
+
+    static IOException repeated(String where, String key) {
         return new IOException("%s repeats the key %s".formatted(where, key));
     }
 
