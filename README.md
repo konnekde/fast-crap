@@ -138,7 +138,7 @@ Java 21 or newer.
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
 | `--json <file>` | no | also write the JSON report there |
 | `--xml <file>` | no | also write the crap4j-style XML report there |
-| `--include <glob>` / `--exclude <glob>` | yes | which classes to score |
+| `--include <glob>` / `--exclude <glob>` | yes | which classes or files to score |
 | `--coverage instruction\|line\|branch` | no | coverage measure, default `instruction` |
 | `--help` | no | usage text |
 
@@ -508,6 +508,20 @@ java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --s
   uncovered instead of being missing.
 - A source path below the working directory is shown relative to it, any other one absolute,
   with `/` separators.
+- `--include` and `--exclude` globs match that shown path, with `/` as the separator: `*` is any run of
+  characters except `/`, `**` any run including `/`, `?` one character except `/`, and a `**/` at the
+  start or after a `/` matches zero or more directories (`src/**/*.ts` matches `src/a.ts`,
+  `**/generated/**` matches `generated/a.ts`). The path is the one the file is found at: a report
+  written in a container (`/app/src/A.php`) with `--sources .` is matched as `src/A.php`. A file that is
+  never found (a `.vue` file, or one that exists nowhere) is matched on the path the report names, so
+  write its glob as `**/gen/**` or absolute. Everything else in a glob is literal and case-sensitive:
+  no leading `./`, no normalising, and it never matches a namespace or a row name. An excluded file is
+  not read or parsed: no `(not parsed)` row, no warning, no error for a file that exists nowhere.
+- A file whose first comment before any code contains `@generated` is left out without any flag, with
+  no row and no warning: a licence header or `/* eslint-disable */` may come first and a shebang is
+  skipped, but `declare(strict_types=1);` is code, so put the marker above it. HTML comments do not
+  count. Generators that write no such marker (openapi-generator, openapi-typescript, Prisma,
+  ts-proto) need `--exclude`.
 - A file that does not parse is one row `<path> (not parsed)` with a CRAP score of ten times the
   threshold, plus a warning on the error stream; leave such a file out of the report.
 - Every function with a body is one row: functions, methods, constructors, closures and arrow

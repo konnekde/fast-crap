@@ -27,7 +27,7 @@ public final class SourceCrapScoring implements SourceScoring {
     @Override
     public ScoringResult score(SourceScoringRequest request) throws InvalidInput {
         final List<String> warnings = new ArrayList<>();
-        final CoverageSet set = read(request.coverageReports(), new SourcePaths(request.sourceRoots()), warnings);
+        final CoverageSet set = read(request, new SourcePaths(request.sourceRoots()), warnings);
         final List<MethodScore> scores = new ArrayList<>();
         for (FileCoverage file : set.files()) {
             scores.addAll(scores(file, request.threshold(), warnings));
@@ -39,27 +39,44 @@ public final class SourceCrapScoring implements SourceScoring {
         return Ranking.result(scores, request.threshold(), request.coverage(), warnings);
     }
 
-    private CoverageSet read(List<Path> reports, SourcePaths paths, List<String> warnings) throws InvalidInput {
+    private CoverageSet read(SourceScoringRequest request, SourcePaths paths, List<String> warnings)
+            throws InvalidInput {
         final CoverageSet set = new CoverageSet();
-        for (Path report : reports) {
+        for (Path report : request.coverageReports()) {
             final CoverageFiles read = files(report);
             if (read.lineOnly()) {
                 warnings.add(LINE_COVERAGE_WARNING.formatted(report));
             }
-            set.add(resolved(read.files(), paths, report));
+            set.add(resolved(read.files(), paths, request.filter(), report));
         }
         return set;
     }
 
-    private List<FileCoverage> resolved(List<FileCoverage> files, SourcePaths paths, Path report)
-            throws InvalidInput {
+    private List<FileCoverage> resolved(List<FileCoverage> files, SourcePaths paths, ClassFilter filter,
+            Path report) throws InvalidInput {
         final List<FileCoverage> resolved = new ArrayList<>();
         for (FileCoverage file : files) {
-            resolved.add(lister.reads(file.file().toString())
-                    ? new FileCoverage(paths.resolve(file.file(), report), file.statements(), file.calls())
-                    : file);
+            kept(file, paths, filter, report).ifPresent(resolved::add);
         }
         return resolved;
+    }
+
+    private Optional<FileCoverage> kept(FileCoverage file, SourcePaths paths, ClassFilter filter, Path report)
+            throws InvalidInput {
+        final boolean read = lister.reads(file.file().toString());
+        final Optional<Path> found = found(read, file.file(), paths);
+        final Path where = found.orElse(file.file());
+        if (!ClassPatterns.acceptsPath(filter, SourcePaths.shown(where))) {
+            return Optional.empty();
+        }
+        if (read && found.isEmpty()) {
+            throw paths.missing(file.file(), report);
+        }
+        return Optional.of(new FileCoverage(where, file.statements(), file.calls()));
+    }
+
+    private static Optional<Path> found(boolean read, Path named, SourcePaths paths) {
+        return read ? paths.find(named) : Optional.empty();
     }
 
     private CoverageFiles files(Path report) throws InvalidInput {
@@ -95,7 +112,11 @@ public final class SourceCrapScoring implements SourceScoring {
             return List.of();
         }
         try {
-            return scored(lister.functions(shown, text(file.file())), file, threshold);
+            final String source = text(file.file());
+            if (lister.generated(shown, source)) {
+                return List.of();
+            }
+            return scored(lister.functions(shown, source), file, threshold);
         } catch (UnparseableSource e) {
             return unparsed(shown, e.at(), e.getMessage(), threshold, warnings);
         } catch (ParseInterrupted e) {

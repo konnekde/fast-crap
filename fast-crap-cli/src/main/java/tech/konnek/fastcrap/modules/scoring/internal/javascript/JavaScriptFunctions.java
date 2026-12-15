@@ -3,9 +3,13 @@ package tech.konnek.fastcrap.modules.scoring.internal.javascript;
 import tech.konnek.fastcrap.modules.scoring.internal.*;
 
 import java.time.Duration;
-import java.util.List;
+import java.util.*;
 
 public final class JavaScriptFunctions implements FunctionLister {
+
+    private static final HeaderTokens HEADER = new HeaderTokens(
+            Set.of(JavaScriptLexer.MultiLineComment, JavaScriptLexer.SingleLineComment),
+            Set.of(JavaScriptLexer.WhiteSpaces, JavaScriptLexer.LineTerminator, JavaScriptLexer.HashBangLine));
 
     private final Parsing<JavaScriptParser> parsing;
 
@@ -17,6 +21,11 @@ public final class JavaScriptFunctions implements FunctionLister {
     @Override
     public boolean reads(String path) {
         return path.endsWith(".js") || path.endsWith(".jsx") || path.endsWith(".mjs") || path.endsWith(".cjs");
+    }
+
+    @Override
+    public boolean generated(String path, String text) throws UnparseableSource {
+        return parsing.generated(path, text, HEADER);
     }
 
     @Override

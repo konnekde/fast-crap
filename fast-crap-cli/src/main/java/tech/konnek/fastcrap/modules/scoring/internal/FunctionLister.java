@@ -7,5 +7,7 @@ public interface FunctionLister {
 
     boolean reads(String path);
 
+    boolean generated(String path, String text) throws UnparseableSource;
+
     List<SourceFunction> functions(String path, String text) throws UnparseableSource;
 }

@@ -17,7 +17,16 @@ public final class FunctionListers implements FunctionLister {
     }
 
     @Override
+    public boolean generated(String path, String text) throws UnparseableSource {
+        return readerOf(path).generated(path, text);
+    }
+
+    @Override
     public List<SourceFunction> functions(String path, String text) throws UnparseableSource {
-        return listers.stream().filter(lister -> lister.reads(path)).findFirst().orElseThrow().functions(path, text);
+        return readerOf(path).functions(path, text);
+    }
+
+    private FunctionLister readerOf(String path) {
+        return listers.stream().filter(lister -> lister.reads(path)).findFirst().orElseThrow();
     }
 }

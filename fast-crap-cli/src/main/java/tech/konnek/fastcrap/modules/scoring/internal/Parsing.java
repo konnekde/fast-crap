@@ -39,7 +39,16 @@ public final class Parsing<P extends Parser> {
     }
 
     public <T> T run(String path, String text, Function<ParseTree, T> collect) throws UnparseableSource {
-        final FutureTask<T> task = new FutureTask<>(() -> collected(text, collect));
+        return within(path, () -> collected(text, collect));
+    }
+
+    /** Whether a comment before the first code token says {@code @generated}; lexes no further than that token. */
+    public boolean generated(String path, String text, HeaderTokens header) throws UnparseableSource {
+        return within(path, () -> header.generated(lexer.apply(CharStreams.fromString(text))));
+    }
+
+    private <T> T within(String path, Callable<T> work) throws UnparseableSource {
+        final FutureTask<T> task = new FutureTask<>(work);
         final Thread thread = new Thread(null, task, "source-parser", STACK_BYTES);
         thread.setDaemon(true);
         thread.start();

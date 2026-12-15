@@ -20,8 +20,8 @@ public final class CommandRun {
               --html <file>             HTML report path; default target/reports/fast-crap/index.html
               --json <file>             JSON report path; not written unless named
               --xml <file>              crap4j XML report path; not written unless named
-              --include <glob>          score only classes matching the glob; repeatable
-              --exclude <glob>          leave classes matching the glob out; repeatable, wins over --include
+              --include <glob>          score only classes or files matching the glob; repeatable
+              --exclude <glob>          leave classes or files matching the glob out; repeatable, wins over --include
               --coverage <kind>         instruction, line or branch; default instruction
               --help                    print this text
             Exit codes: 0 nothing above the threshold, 1 at least one above, 2 wrong input

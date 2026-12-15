@@ -47,6 +47,8 @@ record Arguments(ScoringTarget target, ReportFiles files) {
         final List<Path> sources = paths(given, SOURCES);
         checkTarget(classes, execs, reports, sources);
         checkDirectories(all(given, SOURCES));
+        checkNotEmpty(all(given, INCLUDE), INCLUDE);
+        checkNotEmpty(all(given, EXCLUDE), EXCLUDE);
         final double threshold = threshold(given);
         final CoverageKind coverage = coverage(given);
         final ClassFilter filter = new ClassFilter(all(given, INCLUDE), all(given, EXCLUDE));
@@ -88,6 +90,12 @@ record Arguments(ScoringTarget target, ReportFiles files) {
             if (!Files.isDirectory(Path.of(source))) {
                 throw new InvalidInput("fast-crap: %s %s is not a directory".formatted(SOURCES, source));
             }
+        }
+    }
+
+    private static void checkNotEmpty(List<String> globs, String flag) throws UsageException {
+        if (globs.contains("")) {
+            throw new UsageException(NEEDS_A_VALUE.formatted(flag));
         }
     }
 

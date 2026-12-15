@@ -5,7 +5,7 @@ import tech.konnek.fastcrap.modules.scoring.internal.*;
 import org.antlr.v4.runtime.*;
 
 import java.time.Duration;
-import java.util.List;
+import java.util.*;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -15,6 +15,10 @@ public final class TypeScriptFunctions implements FunctionLister {
 
     // src/types.d.ts, src/types.d.mts
     private static final Pattern DECLARATION_FILE = Pattern.compile("\\.d\\.[mc]?ts$");
+
+    private static final HeaderTokens HEADER = new HeaderTokens(
+            Set.of(TypeScriptLexer.MultiLineComment, TypeScriptLexer.SingleLineComment),
+            Set.of(TypeScriptLexer.WhiteSpaces, TypeScriptLexer.LineTerminator, TypeScriptLexer.HashBangLine));
 
     private final Parsing<TypeScriptParser> plain;
 
@@ -33,6 +37,11 @@ public final class TypeScriptFunctions implements FunctionLister {
     @Override
     public boolean reads(String path) {
         return path.endsWith(".ts") || path.endsWith(TSX) || path.endsWith(".mts") || path.endsWith(".cts");
+    }
+
+    @Override
+    public boolean generated(String path, String text) throws UnparseableSource {
+        return parsingFor(path).generated(path, text, HEADER);
     }
 
     @Override

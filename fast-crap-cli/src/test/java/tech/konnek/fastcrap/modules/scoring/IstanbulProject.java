@@ -223,6 +223,17 @@ public final class IstanbulProject {
         return score(ScoringFactory.sourceScoring(), sourceRoots, threshold, reports);
     }
 
+    public ScoringResult scoreReportsFiltered(ClassFilter filter, double threshold, Path... reports)
+            throws InvalidInput {
+        return scoreReportsFiltered(filter, List.of(), threshold, reports);
+    }
+
+    public ScoringResult scoreReportsFiltered(ClassFilter filter, List<Path> sourceRoots, double threshold,
+            Path... reports) throws InvalidInput {
+        return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
+                threshold, CoverageKind.INSTRUCTION, filter));
+    }
+
     public ScoringResult scoreReportsWithin(Duration parseBudget, double threshold, Path... reports)
             throws InvalidInput {
         return score(ScoringFactory.sourceScoring(parseBudget), List.of(), threshold, reports);

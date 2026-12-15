@@ -3,9 +3,14 @@ package tech.konnek.fastcrap.modules.scoring.internal.php;
 import tech.konnek.fastcrap.modules.scoring.internal.*;
 
 import java.time.Duration;
-import java.util.List;
+import java.util.*;
 
 public final class PhpFunctions implements FunctionLister {
+
+    private static final HeaderTokens HEADER = new HeaderTokens(
+            Set.of(PhpLexer.MultiLineComment, PhpLexer.Comment),
+            Set.of(PhpLexer.SeaWhitespace, PhpLexer.Shebang, PhpLexer.PHPStart, PhpLexer.Whitespace,
+                    PhpLexer.SingleLineComment, PhpLexer.ShellStyleComment, PhpLexer.CommentEnd));
 
     private final Parsing<PhpParser> parsing;
 
@@ -17,6 +22,11 @@ public final class PhpFunctions implements FunctionLister {
     @Override
     public boolean reads(String path) {
         return path.endsWith(".php");
+    }
+
+    @Override
+    public boolean generated(String path, String text) throws UnparseableSource {
+        return parsing.generated(path, text, HEADER);
     }
 
     @Override

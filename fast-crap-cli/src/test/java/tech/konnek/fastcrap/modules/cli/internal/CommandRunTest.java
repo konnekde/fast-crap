@@ -114,6 +114,17 @@ class CommandRunTest {
                 scoring.requests().stream().map(SourceScoringRequest::sourceRoots).toList());
     }
 
+    @Test
+    void include_and_exclude_in_a_report_run_reach_the_source_scoring() {
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        run(scoring, "--coverage-report", "r.xml", "--threshold", "30", "--include", "src/**", "--exclude",
+                "**/generated/**");
+
+        assertEquals(List.of(new ClassFilter(List.of("src/**"), List.of("**/generated/**"))),
+                scoring.requests().stream().map(SourceScoringRequest::filter).toList());
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("notDirectories")
     void a_sources_value_that_is_not_a_directory_is_refused_and_nothing_is_scored(String label, String value) {
@@ -528,6 +539,19 @@ class CommandRunTest {
     }
 
     @Test
+    void end_to_end_the_javascript_fixture_with_one_file_excluded(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.fixtureIn(dir);
+
+        final int exit = runWithRealFactories("--coverage-report", project.report().toString(), "--threshold", "5",
+                "--exclude", "**/src/format.js", "--html", dir.resolve("x.html").toString());
+
+        assertEquals(1, exit);
+        assertTrue(text(out).contains("Scored 7 methods: 1 above the threshold (14.3%), highest 12.0, CRAP load 3.6"),
+                text(out));
+        assertEquals("", text(err));
+    }
+
+    @Test
     void end_to_end_the_xml_file_splits_a_javascript_row_into_its_file_and_class(@TempDir Path dir)
             throws Exception {
         final IstanbulProject project = IstanbulProject.fixtureIn(dir);
@@ -692,8 +716,8 @@ class CommandRunTest {
               --html <file>             HTML report path; default target/reports/fast-crap/index.html
               --json <file>             JSON report path; not written unless named
               --xml <file>              crap4j XML report path; not written unless named
-              --include <glob>          score only classes matching the glob; repeatable
-              --exclude <glob>          leave classes matching the glob out; repeatable, wins over --include
+              --include <glob>          score only classes or files matching the glob; repeatable
+              --exclude <glob>          leave classes or files matching the glob out; repeatable, wins over --include
               --coverage <kind>         instruction, line or branch; default instruction
               --help                    print this text
             Exit codes: 0 nothing above the threshold, 1 at least one above, 2 wrong input
@@ -745,6 +769,14 @@ class CommandRunTest {
                         new String[] {"--coverage-report", "r.xml", "--threshold", "30", "--sources"}),
                 Arguments.of("--sources with an empty value", "fast-crap: --sources needs a value\n",
                         new String[] {"--coverage-report", "r.xml", "--threshold", "30", "--sources", ""}),
+                Arguments.of("--include with an empty value in a report run", "fast-crap: --include needs a value\n",
+                        new String[] {"--coverage-report", "r.xml", "--threshold", "30", "--include", ""}),
+                Arguments.of("--exclude with an empty value in a report run", "fast-crap: --exclude needs a value\n",
+                        new String[] {"--coverage-report", "r.xml", "--threshold", "30", "--exclude", ""}),
+                Arguments.of("--include with an empty value in a bytecode run", "fast-crap: --include needs a value\n",
+                        new String[] {"--classes", "c", "--exec", "e", "--threshold", "30", "--include", ""}),
+                Arguments.of("--exclude with an empty value in a bytecode run", "fast-crap: --exclude needs a value\n",
+                        new String[] {"--classes", "c", "--exec", "e", "--threshold", "30", "--exclude", ""}),
                 Arguments.of("--threshold twice", "fast-crap: --threshold given twice\n",
                         new String[] {"--classes", "c", "--exec", "e", "--threshold", "30", "--threshold", "40"}),
                 Arguments.of("--threshold without a value", "fast-crap: --threshold needs a value\n",

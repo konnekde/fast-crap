@@ -182,7 +182,17 @@ public final class PhpProject {
 
     public ScoringResult scoreReportsFrom(List<Path> sourceRoots, double threshold, Path... reports)
             throws InvalidInput {
+        return scoreReportsFiltered(new ClassFilter(List.of(), List.of()), sourceRoots, threshold, reports);
+    }
+
+    public ScoringResult scoreReportsFiltered(ClassFilter filter, double threshold, Path... reports)
+            throws InvalidInput {
+        return scoreReportsFiltered(filter, List.of(), threshold, reports);
+    }
+
+    public ScoringResult scoreReportsFiltered(ClassFilter filter, List<Path> sourceRoots, double threshold,
+            Path... reports) throws InvalidInput {
         return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
-                threshold, CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
+                threshold, CoverageKind.INSTRUCTION, filter));
     }
 }
