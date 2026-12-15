@@ -62,16 +62,21 @@ record Arguments(ScoringTarget target, ReportFiles files) {
     private static void checkTarget(List<Path> classes, List<Path> execs, List<Path> reports, List<Path> sources)
             throws UsageException, InvalidInput {
         if (reports.isEmpty()) {
-            if (classes.isEmpty() || execs.isEmpty()) {
-                throw new UsageException();
-            }
-            if (!sources.isEmpty()) {
-                throw new InvalidInput("fast-crap: %s goes with %s, not with %s and %s".formatted(SOURCES,
-                        COVERAGE_REPORT, CLASSES, EXEC));
-            }
+            checkBytecodeRun(classes, execs, sources);
         } else if (!classes.isEmpty() || !execs.isEmpty()) {
             throw new InvalidInput("fast-crap: --coverage-report cannot be combined with --classes or --exec; run "
                     + "fast-crap once per target, each with its own --threshold");
+        }
+    }
+
+    private static void checkBytecodeRun(List<Path> classes, List<Path> execs, List<Path> sources)
+            throws UsageException, InvalidInput {
+        if (classes.isEmpty() || execs.isEmpty()) {
+            throw new UsageException();
+        }
+        if (!sources.isEmpty()) {
+            throw new InvalidInput("fast-crap: %s goes with %s, not with %s and %s".formatted(SOURCES,
+                    COVERAGE_REPORT, CLASSES, EXEC));
         }
     }
 
