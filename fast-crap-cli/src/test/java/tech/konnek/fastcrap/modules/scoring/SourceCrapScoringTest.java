@@ -16,10 +16,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.stream.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static tech.konnek.fastcrap.modules.scoring.CoberturaXml.*;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
 
 class SourceCrapScoringTest {
+
+    private static final String NAMED = "/does-not-exist/app";
 
     private static final String TWO_STATEMENTS = """
             <?php
@@ -90,6 +93,20 @@ class SourceCrapScoringTest {
 
         final ScoringResult result = project.scoreReports(5.0, project.coberturaReport());
 
+        assertPhpFixtureRowsFromCobertura(result, project.coberturaReport());
+    }
+
+    @Test
+    void a_php_fixture_report_from_a_container_is_scored_from_the_sources_with_the_warning(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.coberturaFixtureIn(dir, NAMED);
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(dir), 5.0, project.coberturaReport());
+
+        assertPhpFixtureRowsFromCobertura(result, project.coberturaReport());
+    }
+
+    private static void assertPhpFixtureRowsFromCobertura(ScoringResult result, Path report) {
         // Against the Clover row: PHPUnit names no Broken.php, and mapper and doubler hold only the line of their
         // closure, which goes to the closure, so mapper scores 0.0 (CRAP 2.0, not 1.0).
         assertEquals(List.of("App\\Service\\Parser::parse", "App\\format_price", "App\\Service\\Parser::kind",
@@ -107,7 +124,7 @@ class SourceCrapScoringTest {
         assertEquals(6.0, summary.highest(), 1e-9);
         assertEquals(2.0 + 4.0 / 5 + 2.0 + 2.0 / 5, summary.crapLoad(), 1e-9);
         assertEquals(100.0 * 2 / 7, summary.percentAboveThreshold(), 1e-9);
-        assertEquals(List.of(lineCoverageWarning(project.coberturaReport())), result.warnings());
+        assertEquals(List.of(lineCoverageWarning(report)), result.warnings());
     }
 
     @Test
@@ -403,6 +420,220 @@ class SourceCrapScoringTest {
     }
 
     @Test
+    void a_report_naming_a_path_that_does_not_exist_is_scored_from_the_source_root(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cloverNamed(NAMED + "/src/A.php", PhpProject.THIN_CLOVER.toArray(String[]::new));
+        final Path report = project.writeReport();
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(dir), 30.0, report);
+
+        assertEquals(1.0, ScoreRows.row(result, "App\\A::run").coverage());
+        assertEquals(List.of(), result.warnings());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("resolutions")
+    void the_named_path_resolves_to(String label, String named, List<String> roots, Map<String, String> files,
+            String method, String resolved, @TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir);
+        for (Map.Entry<String, String> file : files.entrySet()) {
+            if (file.getKey().endsWith("/")) {
+                Files.createDirectories(dir.resolve(file.getKey()));
+            } else {
+                project.file(file.getKey(), phpClassWith(file.getValue()));
+            }
+        }
+        final Path report = project.cloverNamed(underDir(dir, named), stmt(4, 1), method(4, "x", 1)).writeReport();
+
+        final ScoringResult result = project.scoreReportsFrom(roots.stream().map(root -> Path.of(underDir(dir, root)))
+                .toList(), 30.0, report);
+
+        assertEquals(Stream.of("App\\A::" + method, underDir(dir, resolved) + "$closure@6").sorted().toList(),
+                result.scores().stream().map(score -> score.id().displayName()).sorted().toList());
+    }
+
+    static Stream<Arguments> resolutions() {
+        return Stream.of(
+                Arguments.of("an existing path is kept, roots or not", "{dir}/src/A.php", List.of("{dir}/r"),
+                        Map.of("src/A.php", "run", "r/src/A.php", "go"), "run", "{dir}/src/A.php"),
+                Arguments.of("the longest suffix first within a root", NAMED + "/src/A.php", List.of("{dir}/r"),
+                        Map.of("r/does-not-exist/app/src/A.php", "run", "r/A.php", "go"), "run",
+                        "{dir}/r/does-not-exist/app/src/A.php"),
+                Arguments.of("the second root matches", NAMED + "/src/A.php", List.of("{dir}/empty", "{dir}"),
+                        Map.of("empty/.keep", "run", "src/A.php", "run"), "run", "{dir}/src/A.php"),
+                Arguments.of("root order before suffix length", NAMED + "/src/A.php", List.of("{dir}/r1", "{dir}/r2"),
+                        Map.of("r1/A.php", "go", "r2/src/A.php", "run"), "go", "{dir}/r1/A.php"),
+                Arguments.of("the file name alone", NAMED + "/x/y/A.php", List.of("{dir}/r"),
+                        Map.of("r/A.php", "run"), "run", "{dir}/r/A.php"),
+                Arguments.of("a name made of the file name only", "/A.php", List.of("{dir}/r"),
+                        Map.of("r/A.php", "run"), "run", "{dir}/r/A.php"),
+                Arguments.of("a directory under a root is never a match", NAMED + "/src/A.php",
+                        List.of("{dir}/r"), Map.of("r/src/A.php/", "", "r/A.php", "go"), "go", "{dir}/r/A.php"),
+                Arguments.of("a directory at the named path is never a match", "{dir}/own/src/A.php",
+                        List.of("{dir}/r"), Map.of("own/src/A.php/", "", "r/src/A.php", "run"), "run",
+                        "{dir}/r/src/A.php"));
+    }
+
+    private static String underDir(Path dir, String path) {
+        return path.replace("{dir}", dir.toString());
+    }
+
+    private static String phpClassWith(String method) {
+        return "<?php\nnamespace App;\nclass A {\n    function %s() { return 1; }\n}\n$f = function () { return 1; };\n"
+                .formatted(method);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rootsWithoutTheFile")
+    void a_file_found_under_no_root_is_refused_naming_every_root(String label, List<String> roots, @TempDir Path dir)
+            throws Exception {
+        Files.writeString(dir.resolve("f.txt"), "x");
+        final PhpProject project = PhpProject.at(dir).cloverNamed(NAMED + "/src/A.php", stmt(4, 1));
+        final Path report = project.writeReport();
+        final List<Path> given = roots.stream().map(root -> Path.of(underDir(dir, root))).toList();
+
+        final InvalidInput refusal = assertThrows(InvalidInput.class, () -> project.scoreReportsFrom(given, 30.0,
+                report));
+
+        assertEquals("fast-crap: " + report + " names " + NAMED + "/src/A.php, which does not exist here or under "
+                + "--sources " + given.stream().map(Path::toString).collect(Collectors.joining(", ")),
+                refusal.getMessage());
+        assertEquals(List.of(), refusal.warnings());
+    }
+
+    static Stream<Arguments> rootsWithoutTheFile() {
+        return Stream.of(
+                Arguments.of("a root without the file", List.of("{dir}")),
+                Arguments.of("a root that does not exist", List.of("{dir}/gone")),
+                Arguments.of("a root that is a file", List.of("{dir}/f.txt")),
+                Arguments.of("two roots, both named in the order given", List.of("{dir}/gone", "{dir}/f.txt")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"{t}", ".", "../{working}/{t}"})
+    void a_root_below_the_working_directory_names_the_row_relatively(String root) throws Exception {
+        final Path below = Files.createTempDirectory(Path.of("target"), "below-working-directory");
+        final PhpProject project = PhpProject.at(below).file("src/A.php", phpClassWith("run"))
+                .cloverNamed(NAMED + "/" + below + "/src/A.php", stmt(4, 1));
+        final Path report = project.writeReport();
+        final Path given = Path.of(root.replace("{t}", below.toString())
+                .replace("{working}", Path.of("").toAbsolutePath().getFileName().toString()));
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(given), 30.0, report);
+
+        assertEquals(List.of("App\\A::run", below + "/src/A.php$closure@6"),
+                result.scores().stream().map(score -> score.id().displayName()).sorted().toList());
+    }
+
+    @Test
+    void a_root_reached_through_a_symlink_keeps_its_path(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("real/src/A.php", phpClassWith("run"))
+                .cloverNamed(NAMED + "/src/A.php", stmt(4, 1));
+        final Path link = Files.createSymbolicLink(dir.resolve("link"), dir.resolve("real"));
+        final Path report = project.writeReport();
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(link), 30.0, report);
+
+        assertEquals(List.of(dir + "/link/src/A.php$closure@6", "App\\A::run"),
+                result.scores().stream().map(score -> score.id().displayName()).sorted().toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("istanbulKeys")
+    void an_istanbul_key_is_re_rooted(String label, String key, String file, String source, String expected,
+            @TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).file(file, source)
+                .istanbulNamed(key, IstanbulProject.THIN_COVERAGE.toArray(IstanbulProject.Hit[]::new));
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(dir), 30.0, project.writeReport());
+
+        assertEquals(List.of(dir + expected),
+                result.scores().stream().map(score -> score.id().displayName()).toList());
+        assertEquals(1.0, result.scores().get(0).coverage());
+    }
+
+    static Stream<Arguments> istanbulKeys() {
+        return Stream.of(
+                Arguments.of("a key that does not exist", NAMED + "/src/one.js", "src/one.js",
+                        IstanbulProject.THIN_SOURCE, "/src/one.js#one"),
+                Arguments.of("a relative key, absolutised against the working directory", "src/one.js", "src/one.js",
+                        IstanbulProject.THIN_SOURCE, "/src/one.js#one"),
+                Arguments.of("a component in a .tsx file", NAMED + "/src/One.tsx", "src/One.tsx",
+                        "const One = () => <div/>;\n", "/src/One.tsx#One"));
+    }
+
+    @Test
+    void a_not_parsed_row_carries_the_resolved_path(@TempDir Path dir) throws Exception {
+        final String broken = dir + "/src/Broken.php";
+        final PhpProject project = PhpProject.at(dir).file("src/Broken.php", "<?php\n$abcd = ;\n")
+                .cloverNamed(NAMED + "/src/Broken.php", stmt(2, 0));
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(dir), 30.0, project.writeReport());
+
+        assertEquals(broken, ScoreRows.row(result, broken + " (not parsed)").id().file());
+        assertEquals(List.of("fast-crap: cannot parse " + broken + ":2:9 (no viable alternative at input "
+                + "'$abcd = ;'); scored as 10 x the threshold -- exclude it with --exclude"), result.warnings());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/does-not-exist/ci/src/A.php", "{dir}/src/A.php"})
+    void two_named_paths_of_one_file_are_merged(String second, @TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE);
+        final Path first = project.cloverNamed(NAMED + "/src/A.php", method(4, "run", 1), stmt(4, 0))
+                .writeReportNamed("a.xml");
+        final Path other = project.cloverNamed(underDir(dir, second), method(4, "run", 0), stmt(4, 1))
+                .writeReportNamed("b.xml");
+        final List<Path> roots = List.of(dir);
+
+        assertEquals(0.0, ScoreRows.row(project.scoreReportsFrom(roots, 30.0, first), "App\\A::run").coverage());
+        assertEquals(0.0, ScoreRows.row(project.scoreReportsFrom(roots, 30.0, other), "App\\A::run").coverage());
+        final ScoringResult merged = project.scoreReportsFrom(roots, 30.0, first, other);
+        assertEquals(1, merged.scores().size());
+        assertEquals(1.0, ScoreRows.row(merged, "App\\A::run").coverage());
+    }
+
+    @Test
+    void a_cobertura_report_with_one_source_is_re_rooted_like_any_other(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)));
+        final Path report = project.writeCobertura(sources(NAMED));
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(dir), 30.0, report);
+
+        assertEquals(List.of("App\\A::run"), result.scores().stream().map(score -> score.id().displayName()).toList());
+        assertEquals(1.0, ScoreRows.row(result, "App\\A::run").coverage());
+        assertEquals(List.of(lineCoverageWarning(report)), result.warnings());
+    }
+
+    @Test
+    void a_cobertura_file_under_the_second_source_is_not_found_under_the_roots(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("lib/A.php", PhpProject.THIN_SOURCE)
+                .cobertura(coberturaClass("A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)));
+        final Path report = project.writeCobertura(sources(NAMED + "/src", NAMED + "/lib"));
+
+        final InvalidInput refusal = assertThrows(InvalidInput.class,
+                () -> project.scoreReportsFrom(List.of(dir), 30.0, report));
+
+        assertEquals("fast-crap: " + report + " names " + NAMED + "/src/A.php, which does not exist here or under "
+                + "--sources " + dir, refusal.getMessage());
+    }
+
+    @Test
+    void a_source_that_exists_but_cannot_be_read_is_a_read_error(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new));
+        final Path source = dir.resolve("src/A.php");
+        Files.setPosixFilePermissions(source, Set.of());
+        assumeFalse(Files.isReadable(source));
+        final Path report = project.writeReport();
+
+        final InvalidInput refusal = assertThrows(InvalidInput.class, () -> project.scoreReports(30.0, report));
+
+        assertEquals("fast-crap: cannot read " + source + " (" + source + ")", refusal.getMessage());
+    }
+
+    @Test
     void a_report_without_files_has_nothing_to_score(@TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.at(dir);
         final Path report = project.writeReport();
@@ -427,16 +658,25 @@ class SourceCrapScoringTest {
         assertEquals(List.of(skipped(vue)), refusal.warnings());
     }
 
-    @Test
-    void a_file_of_another_extension_is_skipped_with_a_warning_and_the_rest_is_scored(@TempDir Path dir)
-            throws Exception {
-        final String vue = dir.toAbsolutePath() + "/src/App.vue";
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("skippedFiles")
+    void a_file_of_another_extension_is_skipped_with_a_warning_and_the_rest_is_scored(String label, String named,
+            List<String> roots, @TempDir Path dir) throws Exception {
+        final String vue = underDir(dir, named);
+        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(vue, stmt(1, 1));
 
-        final ScoringResult result = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(vue, stmt(1, 1)).score(30.0);
+        final ScoringResult result = project.scoreReportsFrom(roots.stream().map(root -> Path.of(underDir(dir, root)))
+                .toList(), 30.0, project.writeReport());
 
         assertEquals(List.of("App\\A::run"), result.scores().stream().map(score -> score.id().displayName()).toList());
         assertEquals(List.of(skipped(vue)), result.warnings());
+    }
+
+    static Stream<Arguments> skippedFiles() {
+        return Stream.of(
+                Arguments.of("no roots", "{dir}/src/App.vue", List.of()),
+                Arguments.of("with roots given", NAMED + "/src/App.vue", List.of("{dir}")));
     }
 
     @Test

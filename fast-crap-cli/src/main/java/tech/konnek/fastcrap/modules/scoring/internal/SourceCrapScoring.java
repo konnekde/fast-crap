@@ -27,10 +27,10 @@ public final class SourceCrapScoring implements SourceScoring {
     @Override
     public ScoringResult score(SourceScoringRequest request) throws InvalidInput {
         final List<String> warnings = new ArrayList<>();
-        final CoverageSet set = read(request.coverageReports(), warnings);
+        final CoverageSet set = read(request.coverageReports(), new SourcePaths(request.sourceRoots()), warnings);
         final List<MethodScore> scores = new ArrayList<>();
         for (FileCoverage file : set.files()) {
-            scores.addAll(scores(file, set.reportOf(file), request.threshold(), warnings));
+            scores.addAll(scores(file, request.threshold(), warnings));
         }
         if (scores.isEmpty()) {
             throw new InvalidInput("fast-crap: no functions to score in " + request.coverageReports().stream()
@@ -39,16 +39,27 @@ public final class SourceCrapScoring implements SourceScoring {
         return Ranking.result(scores, request.threshold(), request.coverage(), warnings);
     }
 
-    private CoverageSet read(List<Path> reports, List<String> warnings) throws InvalidInput {
+    private CoverageSet read(List<Path> reports, SourcePaths paths, List<String> warnings) throws InvalidInput {
         final CoverageSet set = new CoverageSet();
         for (Path report : reports) {
             final CoverageFiles read = files(report);
             if (read.lineOnly()) {
                 warnings.add(LINE_COVERAGE_WARNING.formatted(report));
             }
-            set.add(report, read.files());
+            set.add(resolved(read.files(), paths, report));
         }
         return set;
+    }
+
+    private List<FileCoverage> resolved(List<FileCoverage> files, SourcePaths paths, Path report)
+            throws InvalidInput {
+        final List<FileCoverage> resolved = new ArrayList<>();
+        for (FileCoverage file : files) {
+            resolved.add(lister.reads(file.file().toString())
+                    ? new FileCoverage(paths.resolve(file.file(), report), file.statements(), file.calls())
+                    : file);
+        }
+        return resolved;
     }
 
     private CoverageFiles files(Path report) throws InvalidInput {
@@ -76,15 +87,15 @@ public final class SourceCrapScoring implements SourceScoring {
         return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(report, cause));
     }
 
-    private List<MethodScore> scores(FileCoverage file, Path report, double threshold, List<String> warnings)
+    private List<MethodScore> scores(FileCoverage file, double threshold, List<String> warnings)
             throws InvalidInput {
-        final String shown = shown(file.file());
+        final String shown = SourcePaths.shown(file.file());
         if (!lister.reads(shown)) {
             warnings.add("fast-crap: skipped %s -- not a PHP, JavaScript or TypeScript file".formatted(shown));
             return List.of();
         }
         try {
-            return scored(lister.functions(shown, text(file.file(), report, shown)), file, threshold);
+            return scored(lister.functions(shown, text(file.file())), file, threshold);
         } catch (UnparseableSource e) {
             return unparsed(shown, e.at(), e.getMessage(), threshold, warnings);
         } catch (ParseInterrupted e) {
@@ -101,19 +112,12 @@ public final class SourceCrapScoring implements SourceScoring {
         return List.of(notParsed(shown, threshold));
     }
 
-    private static String shown(Path file) {
-        final Path working = Path.of("").toAbsolutePath().normalize();
-        final Path shown = file.startsWith(working) ? working.relativize(file) : file;
-        return shown.toString().replace('\\', '/');
-    }
-
-    private static String text(Path file, Path report, String shown) throws InvalidInput {
+    private static String text(Path file) throws InvalidInput {
         try {
             return new String(Files.readAllBytes(file), StandardCharsets.UTF_8).replaceFirst("^\\uFEFF", "")
                     .replace("\r\n", "\n").replace('\r', '\n');
         } catch (IOException e) {
-            throw new InvalidInput(("fast-crap: %s names %s, which does not exist; give --sources <dir> when the "
-                    + "tests ran elsewhere").formatted(report, shown));
+            throw cannotRead(file, e.getMessage());
         }
     }
 

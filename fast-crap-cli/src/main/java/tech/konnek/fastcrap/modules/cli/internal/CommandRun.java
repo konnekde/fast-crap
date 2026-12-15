@@ -15,6 +15,7 @@ public final class CommandRun {
               --exec <file>             JaCoCo coverage file; repeatable, merged
               --coverage-report <file>  Clover XML, Cobertura XML or Istanbul JSON coverage report; \
             repeatable, counts added up
+              --sources <dir>           where the sources are when the report's paths do not exist here; repeatable
               --threshold <number>      CRAP score above which a method fails; required, above 0
               --html <file>             HTML report path; default target/reports/fast-crap/index.html
               --json <file>             JSON report path; not written unless named

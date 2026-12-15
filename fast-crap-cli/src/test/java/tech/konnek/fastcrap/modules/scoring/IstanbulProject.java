@@ -215,22 +215,27 @@ public final class IstanbulProject {
     }
 
     public ScoringResult scoreReports(double threshold, Path... reports) throws InvalidInput {
-        return score(ScoringFactory.sourceScoring(), threshold, reports);
+        return score(ScoringFactory.sourceScoring(), List.of(), threshold, reports);
+    }
+
+    public ScoringResult scoreReportsFrom(List<Path> sourceRoots, double threshold, Path... reports)
+            throws InvalidInput {
+        return score(ScoringFactory.sourceScoring(), sourceRoots, threshold, reports);
     }
 
     public ScoringResult scoreReportsWithin(Duration parseBudget, double threshold, Path... reports)
             throws InvalidInput {
-        return score(ScoringFactory.sourceScoring(parseBudget), threshold, reports);
+        return score(ScoringFactory.sourceScoring(parseBudget), List.of(), threshold, reports);
     }
 
     public ScoringResult scoreReportsThrough(FunctionLister lister, double threshold, Path... reports)
             throws InvalidInput {
-        return score(ScoringFactory.sourceScoring(lister), threshold, reports);
+        return score(ScoringFactory.sourceScoring(lister), List.of(), threshold, reports);
     }
 
-    private static ScoringResult score(SourceScoring scoring, double threshold, Path... reports)
-            throws InvalidInput {
-        return scoring.score(new SourceScoringRequest(List.of(reports), List.of(), threshold,
+    private static ScoringResult score(SourceScoring scoring, List<Path> sourceRoots, double threshold,
+            Path... reports) throws InvalidInput {
+        return scoring.score(new SourceScoringRequest(List.of(reports), sourceRoots, threshold,
                 CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
     }
 }

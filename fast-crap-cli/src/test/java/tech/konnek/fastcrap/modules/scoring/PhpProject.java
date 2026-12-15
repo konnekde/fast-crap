@@ -48,14 +48,22 @@ public final class PhpProject {
     }
 
     public static PhpProject fixtureIn(Path dir) throws IOException {
+        return fixtureIn(dir, dir.toAbsolutePath().toString());
+    }
+
+    public static PhpProject fixtureIn(Path dir, String root) throws IOException {
         final PhpProject project = fixtureSourcesIn(dir);
-        project.writeReport(template("clover.xml.template", dir));
+        project.writeReport(template("clover.xml.template", root));
         return project;
     }
 
     public static PhpProject coberturaFixtureIn(Path dir) throws IOException {
+        return coberturaFixtureIn(dir, dir.toAbsolutePath().toString());
+    }
+
+    public static PhpProject coberturaFixtureIn(Path dir, String root) throws IOException {
         final PhpProject project = fixtureSourcesIn(dir);
-        project.writeCoberturaReport(template("cobertura.xml.template", dir));
+        project.writeCoberturaReport(template("cobertura.xml.template", root));
         return project;
     }
 
@@ -67,9 +75,8 @@ public final class PhpProject {
         return project;
     }
 
-    private static String template(String name, Path dir) throws IOException {
-        return new String(resource("/php/" + name), StandardCharsets.UTF_8)
-                .replace("${root}", dir.toAbsolutePath().toString());
+    private static String template(String name, String root) throws IOException {
+        return new String(resource("/php/" + name), StandardCharsets.UTF_8).replace("${root}", root);
     }
 
     private static byte[] resource(String name) throws IOException {
@@ -170,7 +177,12 @@ public final class PhpProject {
     }
 
     public ScoringResult scoreReports(double threshold, Path... reports) throws InvalidInput {
-        return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), List.of(),
+        return scoreReportsFrom(List.of(), threshold, reports);
+    }
+
+    public ScoringResult scoreReportsFrom(List<Path> sourceRoots, double threshold, Path... reports)
+            throws InvalidInput {
+        return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
                 threshold, CoverageKind.INSTRUCTION, new ClassFilter(List.of(), List.of())));
     }
 }

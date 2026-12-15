@@ -92,6 +92,74 @@ class CommandRunTest {
                 scoring.requests().stream().map(SourceScoringRequest::coverageReports).toList());
     }
 
+    @Test
+    void a_sources_directory_reaches_the_source_scoring(@TempDir Path dir) {
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        run(scoring, "--coverage-report", dir.resolve("r.xml").toString(), "--sources", dir.toString(), "--threshold",
+                "30");
+
+        assertEquals(List.of(List.of(dir)),
+                scoring.requests().stream().map(SourceScoringRequest::sourceRoots).toList());
+    }
+
+    @Test
+    void every_sources_directory_reaches_the_source_scoring_in_order(@TempDir Path dir) throws Exception {
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        run(scoring, "--coverage-report", "r.xml", "--sources", Files.createDirectory(dir.resolve("b")).toString(),
+                "--sources", Files.createDirectory(dir.resolve("a")).toString(), "--threshold", "30");
+
+        assertEquals(List.of(List.of(dir.resolve("b"), dir.resolve("a"))),
+                scoring.requests().stream().map(SourceScoringRequest::sourceRoots).toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("notDirectories")
+    void a_sources_value_that_is_not_a_directory_is_refused_and_nothing_is_scored(String label, String value) {
+        final int exit = run(sources, "--coverage-report", "r.xml", "--sources", value, "--threshold", "30");
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: --sources " + value + " is not a directory\n", text(err));
+        assertEquals("", text(out));
+        assertEquals(List.of(), sources.requests());
+        assertEquals(List.of(), reports.written());
+    }
+
+    static Stream<Arguments> notDirectories() {
+        return Stream.of(
+                Arguments.of("a directory that does not exist", "src2"),
+                Arguments.of("a file", "pom.xml"));
+    }
+
+    @Test
+    void a_relative_sources_directory_reaches_the_source_scoring_as_given() throws Exception {
+        final Path relative = Files.createTempDirectory(Path.of("target"), "relative-sources");
+        final InMemorySourceScoring scoring = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
+
+        run(scoring, "--coverage-report", "r.xml", "--sources", relative.toString(), "--threshold", "30");
+
+        assertEquals(List.of(List.of(relative)),
+                scoring.requests().stream().map(SourceScoringRequest::sourceRoots).toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"src", "src2"})
+    void a_sources_directory_with_classes_and_exec_is_refused_before_it_is_looked_at(String value) {
+        final InMemoryCrapScoring bytecode = new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0));
+
+        final int exit = run(bytecode, sources, "--classes", "c", "--exec", "e", "--threshold", "30", "--sources",
+                value);
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: --sources goes with --coverage-report, not with --classes and --exec\n",
+                text(err));
+        assertEquals("", text(out));
+        assertEquals(List.of(), bytecode.requests());
+        assertEquals(List.of(), sources.requests());
+        assertEquals(List.of(), reports.written());
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("mixedTargets")
     void a_coverage_report_mixed_with_classes_or_exec_is_refused_with_the_message_only(String label,
@@ -491,6 +559,24 @@ class CommandRunTest {
         assertFalse(Files.exists(html));
     }
 
+    private static final String PHP_FIXTURE_OUT = """
+            fast-crap dev -- coverage: instruction, threshold: 5.0
+            Scored 8 methods: 3 above the threshold (37.5%%), highest 50.0, CRAP load 15.2
+
+               CRAP   CC  COVERAGE  METHOD
+               50.0    0      0.0%%  %1$s (not parsed)
+                6.0    4     50.0%%  App\\Service\\Parser::parse
+                6.0    2      0.0%%  App\\format_price
+
+            HTML report: %2$s
+            FAILED: 3 methods above the threshold 5.0
+            """;
+
+    private static String phpFixtureWarning(String broken) {
+        return "fast-crap: cannot parse " + broken + ":2:9 (no viable alternative at input '$abcd = ;'); "
+                + "scored as 10 x the threshold -- exclude it with --exclude\n";
+    }
+
     @Test
     void end_to_end_the_php_fixture_prints_the_mock_up_with_the_warning_on_the_error_stream(@TempDir Path dir)
             throws Exception {
@@ -502,20 +588,23 @@ class CommandRunTest {
                 "--html", html.toString());
 
         assertEquals(1, exit);
-        assertEquals("""
-                fast-crap dev -- coverage: instruction, threshold: 5.0
-                Scored 8 methods: 3 above the threshold (37.5%%), highest 50.0, CRAP load 15.2
+        assertEquals(PHP_FIXTURE_OUT.formatted(broken, html), text(out));
+        assertEquals(phpFixtureWarning(broken), text(err));
+    }
 
-                   CRAP   CC  COVERAGE  METHOD
-                   50.0    0      0.0%%  %1$s (not parsed)
-                    6.0    4     50.0%%  App\\Service\\Parser::parse
-                    6.0    2      0.0%%  App\\format_price
+    @Test
+    void end_to_end_the_php_fixture_from_a_container_is_scored_from_the_sources(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.fixtureIn(dir, "/does-not-exist/app");
+        final Path html = dir.resolve("x.html");
+        final String broken = dir.toAbsolutePath() + "/src/Broken.php";
 
-                HTML report: %2$s
-                FAILED: 3 methods above the threshold 5.0
-                """.formatted(broken, html), text(out));
-        assertEquals("fast-crap: cannot parse " + broken + ":2:9 (no viable alternative at input '$abcd = ;'); "
-                + "scored as 10 x the threshold -- exclude it with --exclude\n", text(err));
+        final int exit = runWithRealFactories("--coverage-report", project.report().toString(), "--sources",
+                dir.toString(), "--threshold", "5", "--html", html.toString());
+
+        assertEquals(1, exit);
+        assertEquals(PHP_FIXTURE_OUT.formatted(broken, html), text(out));
+        assertEquals(phpFixtureWarning(broken), text(err));
     }
 
     @Test
@@ -598,6 +687,7 @@ class CommandRunTest {
               --exec <file>             JaCoCo coverage file; repeatable, merged
               --coverage-report <file>  Clover XML, Cobertura XML or Istanbul JSON coverage report; \
             repeatable, counts added up
+              --sources <dir>           where the sources are when the report's paths do not exist here; repeatable
               --threshold <number>      CRAP score above which a method fails; required, above 0
               --html <file>             HTML report path; default target/reports/fast-crap/index.html
               --json <file>             JSON report path; not written unless named
@@ -651,6 +741,10 @@ class CommandRunTest {
                         new String[] {"--threshold", "30", "--coverage-report"}),
                 Arguments.of("--classes missing", "", new String[] {"--exec", "e", "--threshold", "30"}),
                 Arguments.of("--exec missing", "", new String[] {"--classes", "c", "--threshold", "30"}),
+                Arguments.of("--sources without a value", "fast-crap: --sources needs a value\n",
+                        new String[] {"--coverage-report", "r.xml", "--threshold", "30", "--sources"}),
+                Arguments.of("--sources with an empty value", "fast-crap: --sources needs a value\n",
+                        new String[] {"--coverage-report", "r.xml", "--threshold", "30", "--sources", ""}),
                 Arguments.of("--threshold twice", "fast-crap: --threshold given twice\n",
                         new String[] {"--classes", "c", "--exec", "e", "--threshold", "30", "--threshold", "40"}),
                 Arguments.of("--threshold without a value", "fast-crap: --threshold needs a value\n",

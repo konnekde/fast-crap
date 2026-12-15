@@ -133,6 +133,7 @@ Java 21 or newer.
 | `--classes <dir or jar>` | yes | compiled classes to score |
 | `--exec <file>` | yes, merged | a JaCoCo coverage file |
 | `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report, a Cobertura XML report or an Istanbul `coverage-final.json`, instead of `--classes` and `--exec` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
+| `--sources <dir>` | yes, in order | where the sources are when a coverage report names paths that do not exist here, such as a report written in a test container; only with `--coverage-report` (see [PHP, JavaScript and TypeScript](#php-javascript-and-typescript)) |
 | `--threshold <number>` | no | **required**, above 0 -- there is no default |
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
 | `--json <file>` | no | also write the JSON report there |
@@ -468,10 +469,40 @@ error stream, before the header: `fast-crap: build/cobertura.xml is a Cobertura 
 statements; its files are scored by line coverage`. Clover, Cobertura and Istanbul reports can be
 given in one run.
 
+A pipeline that runs the tests in a container writes a report that names the sources by the
+container's paths (`/app/src/Parser.php`), which do not exist on the runner. `--sources <dir>` says
+where the sources are on this machine:
+
+```text
+docker run --rm -v "$PWD:/app" -w /app php:8.3 vendor/bin/phpunit --coverage-clover build/clover.xml
+java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --sources . --threshold 30
+```
+
+- A path the report names that is a file on this machine is used as it is, `--sources` or not.
+  Otherwise each `--sources` directory is tried in the order given, with the named path cut from
+  the left one directory at a time (`/app/src/Parser.php`, `app/src/Parser.php`, `src/Parser.php`,
+  `Parser.php`): the first file found is the source. Only files match, never directories. A file
+  found nowhere stops the run: `fast-crap: <report> names /app/src/Parser.php, which does not
+  exist here or under --sources <dir>`. A file of an extension fast-crap does not read is skipped
+  with its warning and never looked up. Two names of one file (`/app/src/A.php` and
+  `/ci/src/A.php`) are one file: their counts are added up.
+- A directory that is a symbolic link keeps the path it was given in the row names.
+- A named path that is still on this machine wins: a stale copy of the sources there (an image
+  built with `COPY . /app`) is scored instead of the checkout under `--sources`.
+- The cut-down path can be short: a report naming `/app/vendor/lib/A.php` falls back to
+  `A.php` under the directory, which may be an unrelated file. Give the directory whose layout
+  matches the container's.
+- A Cobertura report names a file by its `<source>` joined to the `filename`, and `--sources`
+  re-roots that path like any other. With several `<source>`s the join that exists here is the
+  named path, else the first join is: a file that lives under a later `<source>` is looked up by
+  the first join's path, cut from the left as above, and may not be found.
+- Windows paths in a report (`C:\app\src\A.php`) are not read; CI runs on Linux only.
+- `--sources` goes with `--coverage-report` only; with `--classes` and `--exec` it is refused.
+
 - `--coverage-report` replaces `--classes` and `--exec`; a run gives either those two or one or
   more reports, never both. Several reports naming the same file are added up. Each report is
   read as given (relative to the working directory) and must name the sources by a path that
-  exists on this machine.
+  exists on this machine, or one that `--sources` re-roots.
 - A file the report does not name is not scored: turn on PHPUnit's "include uncovered files"
   (the `<source>` list in `phpunit.xml`) so untested files appear in the report and score as
   uncovered instead of being missing.

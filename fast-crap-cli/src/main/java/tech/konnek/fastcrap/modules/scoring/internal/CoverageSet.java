@@ -7,21 +7,14 @@ final class CoverageSet {
 
     private final Map<Path, FileCoverage> files = new LinkedHashMap<>();
 
-    private final Map<Path, Path> reports = new LinkedHashMap<>();
-
-    void add(Path report, List<FileCoverage> found) {
+    void add(List<FileCoverage> found) {
         for (FileCoverage file : found) {
             files.merge(file.file(), file, CoverageSet::sum);
-            reports.putIfAbsent(file.file(), report);
         }
     }
 
     Collection<FileCoverage> files() {
         return files.values();
-    }
-
-    Path reportOf(FileCoverage file) {
-        return reports.get(file.file());
     }
 
     private static FileCoverage sum(FileCoverage first, FileCoverage second) {
