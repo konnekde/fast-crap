@@ -94,6 +94,7 @@
    files (`.github/scripts/release-checksums.sh`, which stops the job when anything is missing or named for another
    version). The jar exists only after the deploy, so the sums are written after the publish and before the tag
    and the push
+   `SHA256SUMS` is also uploaded as a workflow artifact of the release run
 4. commits `chore(release): v<version>` as `github-actions[bot]`, tags it `v<version>`, sets the
    next development version `<major>.<minor>.<patch+1>-SNAPSHOT`, commits
    `chore(release): next development version ...` and pushes both commits and the tag to `main`,

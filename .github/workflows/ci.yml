@@ -388,6 +388,13 @@ jobs:
           cp "fast-crap-cli/target/fast-crap-cli-$NEXT-all.jar" binaries/
           .github/scripts/release-checksums.sh binaries "$NEXT"
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.skip != 'true'
+        with:
+          name: SHA256SUMS
+          path: binaries/SHA256SUMS
+          if-no-files-found: error
+
       - name: Commit the release, tag it and open the next development version
         if: steps.version.outputs.skip != 'true'
         env:
