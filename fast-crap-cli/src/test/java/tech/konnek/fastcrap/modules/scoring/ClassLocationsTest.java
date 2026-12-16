@@ -1,20 +1,16 @@
 package tech.konnek.fastcrap.modules.scoring;
 
-import tech.konnek.fastcrap.FixtureBuild;
-import tech.konnek.fastcrap.Jars;
-import tech.konnek.fastcrap.ScoreRows;
+import tech.konnek.fastcrap.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 
 class ClassLocationsTest {
 

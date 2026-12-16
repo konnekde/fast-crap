@@ -2,25 +2,18 @@ package tech.konnek.fastcrap.modules.reports.internal.xml;
 
 import tech.konnek.fastcrap.modules.reports.ReportFiles;
 import tech.konnek.fastcrap.modules.reports.internal.ReportFile;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
+import tech.konnek.fastcrap.utils.PathText;
 
-import java.io.IOException;
-import java.io.Writer;
+import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
-import java.time.LocalDateTime;
+import java.nio.file.*;
+import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.util.Collections;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
-import javax.xml.stream.XMLOutputFactory;
-import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.*;
 
 public final class Crap4jXmlReportFile implements ReportFile {
 
@@ -62,7 +55,7 @@ public final class Crap4jXmlReportFile implements ReportFile {
         xml.leaf("timestamp", TIMESTAMP.format(LocalDateTime.now(clock)));
         xml.open("classDirectories");
         for (final Path location : files.classLocations()) {
-            xml.leaf("classDirectory", location.toString());
+            xml.leaf("classDirectory", PathText.slashed(location));
         }
         xml.close();
         stats(xml, result);
@@ -114,19 +107,37 @@ public final class Crap4jXmlReportFile implements ReportFile {
     }
 
     private static void method(IndentedXml xml, MethodScore score) throws XMLStreamException {
-        final String className = score.id().className();
-        final String displayName = score.id().displayName();
         xml.open("method");
-        xml.leaf("package", className.substring(0, Math.max(className.lastIndexOf('.'), 0)));
-        xml.leaf("className", className.substring(className.lastIndexOf('.') + 1));
+        final String[] names = packageAndClass(score.id());
+        xml.leaf("package", names[0]);
+        xml.leaf("className", names[1]);
         xml.leaf("methodName", score.id().methodName());
         xml.leaf("methodSignature", score.id().descriptor());
-        xml.leaf("fullMethod", displayName.substring(displayName.indexOf('#') + 1));
+        xml.leaf("fullMethod", fullMethod(score.id()));
         xml.leaf(CRAP, decimals(score.crap()));
         xml.leaf("complexity", Integer.toString(score.complexity()));
         xml.leaf("coverage", decimals(score.coverage() * PERCENT));
         xml.leaf(CRAP_LOAD, whole(score.crapLoad()));
         xml.close();
+    }
+
+    private static String[] packageAndClass(MethodId id) {
+        final String className = id.className();
+        if (!id.file().isEmpty()) {
+            return new String[] {id.file(), afterFile(id.file(), className)};
+        }
+        final int split = className.indexOf('\\') >= 0 ? className.lastIndexOf('\\') : className.lastIndexOf('.');
+        return new String[] {className.substring(0, Math.max(split, 0)), className.substring(split + 1)};
+    }
+
+    private static String fullMethod(MethodId id) {
+        final String displayName = id.displayName();
+        return id.file().isEmpty() ? displayName.substring(displayName.indexOf('#') + 1)
+                : afterFile(id.file(), displayName);
+    }
+
+    private static String afterFile(String file, String name) {
+        return name.substring(Math.min(file.length() + 1, name.length()));
     }
 
     private static String decimals(double value) {

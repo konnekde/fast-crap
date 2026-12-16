@@ -4,8 +4,7 @@ import tech.konnek.fastcrap.modules.reports.ReportFiles;
 import tech.konnek.fastcrap.modules.scoring.ScoringResult;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 class InMemoryReportFile implements ReportFile {
 

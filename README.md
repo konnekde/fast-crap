@@ -1,21 +1,28 @@
 # fast-crap
 
-fast-crap is an open-source (Apache 2.0) CRAP (Change Risk Anti-Patterns) metric tool for Java 21
-and newer. It scores every method of your code by how complex it is and how little your tests run
-it -- read straight from the compiled class files and the `jacoco.exec` files your tests already
-leave behind. It ships as a command-line jar and a Maven plugin.
+fast-crap is an open-source (Apache 2.0) CRAP (Change Risk Anti-Patterns) metric tool. It scores every method of your Java code, and
+every function of your PHP, JavaScript and TypeScript code, by how complex it is and how little your tests run it. Java is read
+straight from the compiled class files and the `jacoco.exec` files your tests already leave behind; PHP, JavaScript and TypeScript
+from the coverage report your test runner writes and the sources it names. It ships as a command-line jar, a native binary and a
+Maven plugin.
+
+Each language has its own page, so that you read only the rules of yours:
+
+- [Java](docs/java.md) -- class files and `jacoco.exec`, on the command line and in a Maven build
+- [PHP](docs/php.md) -- the Clover or Cobertura XML report PHPUnit writes
+- [JavaScript](docs/javascript.md) -- the Istanbul `coverage-final.json` or the Cobertura XML report of Vitest, Jest, c8 and nyc
+- [TypeScript](docs/typescript.md) -- the same reports, for `.ts`, `.mts`, `.cts` and `.tsx` sources
 
 - [What is the CRAP metric?](#what-is-the-crap-metric)
 - [Why fast-crap](#why-fast-crap)
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [Using the command line](#using-the-command-line)
-- [Using the Maven plugin](#using-the-maven-plugin)
 - [Reports](#reports)
 - [How the score is calculated](#how-the-score-is-calculated)
-- [How it works inside](#how-it-works-inside)
 - [Building fast-crap](#building-fast-crap)
 - [License](#license)
+- Per language: [Java](docs/java.md), [PHP](docs/php.md), [JavaScript](docs/javascript.md), [TypeScript](docs/typescript.md)
 
 ## What is the CRAP metric?
 
@@ -46,6 +53,10 @@ bites.
 - **fast-crap** reads the class files itself (ASM), counts complexity itself the way the source
   reads, takes coverage straight from `jacoco.exec` (JaCoCo's own analyzer), and writes console,
   HTML, JSON and crap4j-style XML output.
+- **PHP, JavaScript and TypeScript** are scored without a Java build: fast-crap reads the coverage report your test runner already
+  writes (PHPUnit's Clover or Cobertura XML, the Istanbul `coverage-final.json`) and counts the complexity from the sources by
+  reading them, so neither PHP nor Node is needed. A run scores one target, and every target has its own threshold: a backend and a
+  frontend are not held to one number.
 
 Side by side (`--`: this README makes no claim):
 
@@ -76,13 +87,49 @@ fast-crap is published to Maven Central; you do not need to clone or build it.
 
 `1.0.1` is the latest release on Maven Central; the newest version is listed on
 [its Maven Central page](https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin).
-How to configure and run it: [Using the Maven plugin](#using-the-maven-plugin).
+How to configure and run it: [Java](docs/java.md#using-the-maven-plugin), [PHP](docs/php.md#using-the-maven-plugin),
+[JavaScript](docs/javascript.md#using-the-maven-plugin) and [TypeScript](docs/typescript.md#using-the-maven-plugin).
 
 **Command-line jar.** Download `fast-crap-cli-<version>-all.jar` from the
 [latest GitHub release](../../releases/latest) (every release has the jar attached). It bundles
 everything it needs and runs with Java 21 or newer:
 [Using the command line](#using-the-command-line). The same jar without the `-all` classifier,
-`tech.konnek.fast-crap:fast-crap-cli`, is on Maven Central.
+`tech.konnek.fast-crap:fast-crap-cli`, is on Maven Central. The release's `SHA256SUMS` has a line for the jar too:
+download it next to the jar and run `sha256sum --check --ignore-missing SHA256SUMS` (macOS:
+`shasum -a 256 -c --ignore-missing SHA256SUMS`).
+
+**Native binary, no Java needed.** Every [GitHub release](../../releases/latest) also has the
+command-line tool as one file per platform, plus a `SHA256SUMS` file; it takes the same flags as the
+jar. Replace `<version>` with the release number:
+
+```text
+# Linux (x64, glibc: Debian, Ubuntu, Fedora; the php and node images; not Alpine)
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/fast-crap-<version>-linux-x64
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+chmod +x fast-crap-<version>-linux-x64
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --threshold 30
+
+# macOS (Apple silicon)
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/fast-crap-<version>-macos-arm64
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/SHA256SUMS
+shasum -a 256 -c --ignore-missing SHA256SUMS
+chmod +x fast-crap-<version>-macos-arm64
+xattr -d com.apple.quarantine fast-crap-<version>-macos-arm64
+./fast-crap-<version>-macos-arm64 --coverage-report build/clover.xml --threshold 30
+```
+
+```text
+# Windows (x64, PowerShell)
+Invoke-WebRequest -Uri https://github.com/konnekde/fast-crap/releases/download/v<version>/fast-crap-<version>-windows-x64.exe -OutFile fast-crap-<version>-windows-x64.exe
+Invoke-WebRequest -Uri https://github.com/konnekde/fast-crap/releases/download/v<version>/SHA256SUMS -OutFile SHA256SUMS
+(Get-FileHash .\fast-crap-<version>-windows-x64.exe -Algorithm SHA256).Hash   # equals the line for this file in SHA256SUMS
+.\fast-crap-<version>-windows-x64.exe --coverage-report build\clover.xml --threshold 30
+```
+
+- The Linux binary needs glibc; it does not run on Alpine (musl).
+- The macOS binary is not signed. A file downloaded with a browser carries a quarantine mark that
+  `xattr -d com.apple.quarantine <file>` removes; `curl` downloads have none.
 
 ## Quick start
 
@@ -106,170 +153,67 @@ HTML report: target/reports/fast-crap/index.html
 FAILED: 3 methods above the threshold 30.0
 ```
 
-Or in Maven:
+Or in Maven: [Java, Using the Maven plugin](docs/java.md#using-the-maven-plugin).
 
-```xml
-<plugin>
-  <groupId>tech.konnek.fast-crap</groupId>
-  <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.1</version>
-  <configuration>
-    <threshold>30</threshold>
-  </configuration>
-</plugin>
-```
+For PHP, JavaScript and TypeScript, run your tests so that they write a coverage report, then give it to the native binary (every
+operating system is on the language's page):
 
 ```text
-mvn verify fast-crap:check
+phpunit --coverage-clover build/clover.xml
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --threshold 30
 ```
+
+PHP: [docs/php.md](docs/php.md).
+
+```text
+npx vitest run --coverage --coverage.reporter=json
+./fast-crap-<version>-linux-x64 --coverage-report coverage/coverage-final.json --threshold 30
+```
+
+JavaScript: [docs/javascript.md](docs/javascript.md). TypeScript, with the same commands: [docs/typescript.md](docs/typescript.md).
 
 ## Using the command line
 
-Download `fast-crap-cli-<version>-all.jar` (it bundles everything it needs) and run it with
-Java 21 or newer.
+The flags below hold for every language, and the jar and the native binary take them alike. A run scores one target: Java classes
+with their coverage files (`--classes` and `--exec`, see [Java](docs/java.md#using-the-command-line)), or the coverage reports of PHP,
+JavaScript or TypeScript tests (`--coverage-report`).
 
 | Flag | Repeatable | Meaning |
 |---|---|---|
-| `--classes <dir or jar>` | yes | compiled classes to score |
-| `--exec <file>` | yes, merged | a JaCoCo coverage file |
+| `--coverage-report <file>` | yes, added up | a PHPUnit Clover XML report, a Cobertura XML report or an Istanbul `coverage-final.json`, instead of `--classes` and `--exec` (see [PHP](docs/php.md), [JavaScript](docs/javascript.md) and [TypeScript](docs/typescript.md)) |
+| `--sources <dir>` | yes, in order | where the sources are when a coverage report names paths that do not exist here, such as a report written in a test container; only with `--coverage-report` (see [PHP](docs/php.md#reports-written-in-a-container), [JavaScript](docs/javascript.md#reports-written-in-a-container) and [TypeScript](docs/typescript.md)) |
 | `--threshold <number>` | no | **required**, above 0 -- there is no default |
 | `--html <file>` | no | HTML report path, default `target/reports/fast-crap/index.html` |
 | `--json <file>` | no | also write the JSON report there |
 | `--xml <file>` | no | also write the crap4j-style XML report there |
-| `--include <glob>` / `--exclude <glob>` | yes | which classes to score |
+| `--include <glob>` / `--exclude <glob>` | yes | which classes or files to score |
 | `--coverage instruction\|line\|branch` | no | coverage measure, default `instruction` |
 | `--help` | no | usage text |
 
 Exit codes: `0` no method above the threshold, `1` at least one above, `2` the input was wrong
 (the message is on the error stream and nothing is scored).
 
-Several `--exec` files are merged: a method counts as covered where any of them ran it, so unit
-tests and integration-test lanes can be scored together.
+Where each flag is explained: `--include` and `--exclude` take class patterns in a Java run ([Java](docs/java.md#class-patterns)) and
+path globs in a report run ([PHP](docs/php.md#path-globs), [JavaScript](docs/javascript.md#path-globs), [TypeScript](docs/typescript.md));
+`--coverage` says what a method's or function's coverage counts ([Java](docs/java.md#coverage), [PHP](docs/php.md#coverage),
+[JavaScript](docs/javascript.md#coverage), [TypeScript](docs/typescript.md#coverage)).
 
-Class patterns (`--include`, `--exclude`) match the fully qualified class name with dots: `*` is
-any run of characters except `.`, `**` any run including `.`, `?` one character except `.`.
-`com.example.Order*` covers `Order` and its nested classes (`com.example.Order$Line`). A class is
-scored when no include is given or one matches, and no exclude matches.
+- One target per run: `--coverage-report` replaces `--classes` and `--exec`; a run gives either those two or one or more reports, never both.
+  The mix is refused: `fast-crap: --coverage-report cannot be combined with --classes or --exec; run fast-crap once per target, each with its own --threshold`.
+- Warnings are written to the error stream, before the header, one per line.
+- The header of a run on a Cobertura report, `fast-crap <version> -- coverage: instruction, threshold: 30.0`, says `coverage: instruction`
+  under the default kind, although the report counts lines; with `--coverage line` or `--coverage branch` the header shows that kind.
 
-## Using the Maven plugin
+Input that is refused ends the run with exit code `2` and its message on the error stream; nothing is scored:
 
-Add the plugin with a threshold, run the tests with the JaCoCo agent, then check:
-
-```xml
-<plugin>
-  <groupId>tech.konnek.fast-crap</groupId>
-  <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.1</version>
-  <configuration>
-    <threshold>30</threshold>
-  </configuration>
-</plugin>
-```
-
-```text
-mvn verify fast-crap:check
-```
-
-The build log ends with the console summary and, when a method is above the threshold,
-`BUILD FAILURE` with `FAILED: 3 methods above the threshold 30.0`. Paths in the messages are
-relative to the project's base directory.
-
-Goals:
-
-| Goal | What it does |
-|---|---|
-| `check` | writes the reports, then fails the build when a method is above the threshold |
-| `report` | writes the reports and never fails the build |
-| `report` under `<reporting>` | adds a "fast-crap" page to the Maven site (`mvn verify site`) |
-
-Parameters (user properties in brackets):
-
-| Parameter | Default |
-|---|---|
-| `threshold` (`fastcrap.threshold`) | none, required, above 0 |
-| `classesDirectories` | `${project.build.outputDirectory}` |
-| `execFiles` | `${project.build.directory}/jacoco.exec` |
-| `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module (case ignored) |
-| `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` |
-| `jsonReport`, `xmlReport` | not written unless set |
-| `includes`, `excludes` | all classes / none |
-| `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) |
-
-A module with `pom` packaging is skipped silently; a module whose class directories hold no
-`.class` file logs `fast-crap: no classes in target/classes; module skipped`. A default class
-directory that does not exist is skipped the same way; a configured one that does not exist fails
-the build with `fast-crap: no class files at <path>`. When several `execFiles` are listed and only
-some exist, the build fails with `fast-crap: no coverage file at <path>` for the absent one.
-
-### Report only
-
-A team that is not ready to gate on CRAP yet can see the scores of every build without failing it:
-
-```text
-mvn verify fast-crap:report
-```
-
-The build log shows the same summary as `check`, ending with
-`REPORT ONLY: 3 methods above the threshold 30.0; the build is not failed`, then `BUILD SUCCESS`.
-The HTML page is written to `target/reports/fast-crap/index.html`, as `check` writes it.
-
-- `report` takes the parameters of `check` listed above, except `htmlReport`: the page always goes
-  to the report output directory (`${project.build.directory}/reports`) under `fast-crap/index.html`.
-  The `threshold` stays required: it decides which rows are red and what the summary counts.
-- Input errors end the build with their message, as they do for `check`; only a method above the
-  threshold does not.
-- A module with `pom` packaging or without `.class` files is skipped; Maven logs
-  `Skipping tech.konnek.fast-crap:fast-crap-maven-plugin:<version>:report report goal`.
-- A project that binds `check` to `verify` still fails there, before `report` runs, when a method is
-  above the threshold; leave `check` unbound while the team only watches its scores.
-
-### Maven site
-
-A team that publishes a Maven site can show the scores beside its other project reports. List the
-`report` goal under `<reporting>` and pin `maven-site-plugin` 3.20.0 or newer, the first release
-that runs Doxia 2 (the line `maven-reporting-impl` 4 belongs to):
-
-```xml
-<build>
-  <plugins>
-    <plugin>
-      <groupId>org.apache.maven.plugins</groupId>
-      <artifactId>maven-site-plugin</artifactId>
-      <version>3.20.0</version>
-    </plugin>
-  </plugins>
-</build>
-
-<reporting>
-  <plugins>
-    <plugin>
-      <groupId>tech.konnek.fast-crap</groupId>
-      <artifactId>fast-crap-maven-plugin</artifactId>
-      <version>1.0.1</version>
-      <configuration>
-        <threshold>30</threshold>
-      </configuration>
-      <reportSets>
-        <reportSet>
-          <reports>
-            <report>report</report>
-          </reports>
-        </reportSet>
-      </reportSets>
-    </plugin>
-  </plugins>
-</reporting>
-```
-
-```text
-mvn verify site
-```
-
-`site` compiles nothing and runs no tests, so `verify` goes first: it leaves the classes and
-`target/jacoco.exec` that the report reads. The page lands in `target/site/fast-crap/index.html`,
-and "fast-crap" appears under Project Reports (`target/site/project-reports.html`). The build log
-shows the same summary as `report`; the build is not failed by a method above the threshold.
-`<configuration>` under `<reporting>` takes the parameters of `report` listed above.
+- An empty value for `--include` or `--exclude`, in both kinds of run: `fast-crap: --include needs a value` (`fast-crap: --exclude needs a
+  value`), followed by the usage text.
+- An empty value for `--sources`: `fast-crap: --sources needs a value`, followed by the usage text. A value that is not a directory:
+  `fast-crap: --sources <dir> is not a directory`. `--sources` with `--classes` and `--exec`: `fast-crap: --sources goes with --coverage-report,
+  not with --classes and --exec`.
+- A source file a report names that exists nowhere: `fast-crap: <report> names <path>, which does not exist; give --sources <dir> when the
+  tests ran elsewhere`, or, when `--sources` is given, `fast-crap: <report> names <path>, which does not exist here or under --sources <dir>`.
+- A report or a source file that cannot be read: `fast-crap: cannot read <file> (<cause>)`.
 
 ## Reports
 
@@ -360,64 +304,16 @@ values as low as 6. A method fails when its score is **strictly above** the thre
 
 ### Complexity
 
-fast-crap counts the cyclomatic complexity of each method the way it reads in source:
-
-```text
-complexity = 1 + one per decision
-```
-
-| Counts 1 each | Counts nothing |
-|---|---|
-| `if`, `else if` | `else` |
-| loop condition (`for`, `while`, `do`/`while`, enhanced `for`) | `try`, `finally`, `catch` |
-| `&&`, `\|\|` (each operand jump) | `default` of a switch |
-| `?:` | branches only the compiler wrote (below) |
-| each switch target (`case 1, 2 ->` is one target) | |
-| `instanceof` pattern test, record pattern test | |
-| `when` guard | |
-
-It is counted from the bytecode -- javac compiles each source decision into a conditional jump or
-a switch target -- so the rule in bytecode terms is `1 + conditional jumps + sum over switches of
-(distinct targets including default - 1)`. Then the jumps javac adds without you writing them are
-removed again:
-
-| What you wrote | What javac adds | fast-crap |
-|---|---|---|
-| `switch` on a `String` | a switch on `hashCode()` plus `equals` checks, then a second switch | counts only the second switch: one per case |
-| try-with-resources | null checks on the resource, jumps in the suppressed-exception handler | not counted |
-| `assert x > 0` | a check of `$assertionsDisabled`, and a jump in `<clinit>` that sets it | not counted; `x > 0` counts |
-| record pattern `case Point(int x, int y)` | handlers around the accessor calls that rethrow `MatchException` | not counted; the pattern test counts |
-| exhaustive `switch` without `default` | a default that throws | adds nothing by the switch rule |
-
-One known difference from source-level tools: a boolean expression stored or returned as a value
-(`return a == b;`) compiles to a jump and counts 1, as it does in JaCoCo.
+Every method or function counts one for itself and one for each decision its language's syntax reads as one. Java is counted from the
+bytecode ([Java](docs/java.md#complexity)); PHP, JavaScript and TypeScript are counted from the source ([PHP](docs/php.md#complexity),
+[JavaScript](docs/javascript.md#complexity), [TypeScript](docs/typescript.md#rows-and-complexity)).
 
 ### Coverage
 
-Coverage comes from your `jacoco.exec` files, read with JaCoCo's own analyzer, so it matches
-JaCoCo's numbers exactly.
-
-| `--coverage` | Ratio | A method without any |
-|---|---|---|
-| `instruction` (default) | covered bytecode instructions / instructions | -- |
-| `line` | covered lines / lines (a partly covered line counts) | classes without line numbers are an error |
-| `branch` | covered branches / branches | no branches: 1.0 if the method ran at all, else 0.0 |
-
-A class that appears in no coverage file was never loaded by the tests: its methods have
-coverage 0.
-
-### Which methods are scored
-
-- Every method with code: constructors and static initialisers included, and each **lambda as its
-  own row** (`com.example.Order#lambda$price$0(Item)`), so a complex lambda cannot hide inside a
-  simple method.
-- Not scored: abstract and native methods, bridge and other synthetic methods (lambdas excepted),
-  synthetic classes, and classes or methods annotated with an annotation kept in the class file
-  whose name contains `Generated` (Lombok, MapStruct, and similar). Generators whose annotation
-  the compiler drops need an `--exclude`.
-- Compiler-made methods JaCoCo does not measure (enum `values`/`valueOf`, a record's
-  `equals`/`hashCode`/`toString`, empty private constructors) are scored with coverage 1 when the
-  tests loaded their class, else 0.
+Coverage is the share of a method's or function's code that your tests ran, from 0 to 1. Java takes it from your `jacoco.exec` files
+([Java](docs/java.md#coverage)); PHP, JavaScript and TypeScript take it from the coverage report your test runner writes
+([PHP](docs/php.md#coverage), [JavaScript](docs/javascript.md#coverage), [TypeScript](docs/typescript.md#coverage)). `--coverage` chooses what
+is counted: `instruction` (the default), `line` or `branch`.
 
 ### Summary figures
 
@@ -426,36 +322,6 @@ coverage 0.
   example: `12.4 + 6.55 + 5.6 = 24.6`.
 - **% above threshold** -- methods above the threshold / methods scored * 100 (3 / 412 = 0.7%).
 - **Highest** -- the worst single score.
-
-## How it works inside
-
-![How fast-crap scores a build: read classes, read coverage, measure, score, report](docs/images/how-it-works.svg)
-
-1. **Read the classes.** Directories are walked and jars read entry by entry (`META-INF/**`,
-   `module-info`, `package-info` skipped). Each class is parsed with ASM 9.10.1. Class files below
-   Java 21 (version 65) are refused, and so are versions newer than the bundled ASM reads.
-2. **Read the coverage.** All `jacoco.exec` files are merged by JaCoCo 0.8.15. JaCoCo identifies
-   a class by a checksum of its bytes, which is how fast-crap notices stale coverage: if a class
-   was recompiled after the tests ran, or two coverage files come from different builds, it stops
-   with a message instead of reporting numbers that belong to other code.
-3. **Measure each method.** JaCoCo's analyzer maps the recorded probes to covered instructions,
-   lines and branches per method -- fast-crap does not reimplement JaCoCo's probe placement. The
-   complexity is fast-crap's own count, so the definition above holds independently of JaCoCo's
-   filters.
-4. **Score and report.** Each method gets its CRAP score; the result is sorted worst first and
-   handed to the report writers.
-
-Why ASM and JaCoCo stay in step: JaCoCo 0.8.15 is built against ASM 9.10.1, so both read exactly
-the same class versions; upgrading one means upgrading the other.
-
-Code layout (details in [`agents/MODULES.md`](agents/MODULES.md)):
-
-| Module | Artifact | Role |
-|---|---|---|
-| `scoring` | `fast-crap-cli` | reads classes and coverage, counts complexity, scores |
-| `reports` | `fast-crap-cli` | console lines and the HTML / JSON / XML files |
-| `cli` | `fast-crap-cli` | the `java -jar` entry point |
-| `maven` | `fast-crap-maven-plugin` | the `check` and `report` goals |
 
 ## Building fast-crap
 
@@ -473,3 +339,50 @@ secrets with gitleaks. How the project is planned and built is described in
 ## License
 
 Apache License 2.0.
+
+Third-party code:
+
+- The PHP grammar (`PhpLexer.g4`, `PhpParser.g4`) and `PhpLexerBase.java` come from
+  [antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/php)
+  at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, Copyright (c) 2015-2020 Ivan
+  Kochurkin, Positive Technologies; (c) 2019 Thierry Marianne; (c) 2019-2020 Student Main. The
+  license text stays in the grammar files' headers. Local changes: `namespaceDeclaration` is
+  tried first in `topStatement`; the `?->` operator is a token and a member access;
+  parameter defaults are parsed as expressions (so `new` works in a default, PHP 8.1); an arrow
+  function may be `static` and may declare a return type (`static fn (int $x): int => $x`);
+  `PhpLexerBase` has a `package` line.
+- The JavaScript grammar (`JavaScriptLexer.g4`, `JavaScriptParser.g4`) and `JavaScriptLexerBase.java`,
+  `JavaScriptParserBase.java` come from
+  [antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/javascript/javascript)
+  at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, Copyright (c) 2014 Bart Kiers and
+  Alexandre Vitorelli; (c) 2017-2020 Ivan Kochurkin, Positive Technologies; (c) 2018 Juan Alvarez;
+  (c) 2019 Student Main. The license text stays in the grammar files' headers. Local changes:
+  `import.meta` is an expression; `&&=` and `||=` are tokens and assignment operators; the predicates
+  of `HashBangLine` and `TemplateCloseBrace` stand after the characters they test, so that ANTLR
+  caches the lexer's start state; JSX is read: `JavaScriptLexer.g4` has the `JsxOpen`, `JsxCloseBrace`
+  rules and the `JSX_TAG` and `JSX_TEXT` modes, `JavaScriptParser.g4` the `jsxElement`, `jsxAttribute`,
+  `jsxAttributeValue` and `jsxChild` rules; the two base classes have a `package` line, keep the JSX
+  mode switch and the operand check (a token after `.` or `?.`, `of`, `from`, every number form and a
+  closing tag end an operand) in the shared classes `ScriptLexerBase` and `ScriptParserBase`, and are
+  otherwise unchanged; a trailing comma after the last formal parameter is allowed
+  (`formalParameterList` in `JavaScriptParser.g4`); a number may end in a dot (`2.`,
+  `DecimalLiteral`); and a backslash in a template takes the character after it
+  (`TemplateStringAtom`), so an escaped backtick and an escaped `${` stay in the template.
+- The TypeScript grammar (`TypeScriptLexer.g4`, `TypeScriptParser.g4`) and `TypeScriptLexerBase.java`,
+  `TypeScriptParserBase.java` derive from the JavaScript grammar above
+  ([antlr/grammars-v4](https://github.com/antlr/grammars-v4/tree/390540080ace0921b04cb51532f9c1e9aec7ebb9/javascript/javascript)
+  at commit `390540080ace0921b04cb51532f9c1e9aec7ebb9`, MIT License, the same copyright lines, kept in
+  the grammar files' headers), with fast-crap's TypeScript type layer added. They inherit the
+  JavaScript patches above, JSX included (a generic tag, `<Select<Item> />`, is one raw
+  `JsxTypeArguments` token); the TypeScript-only lexer changes are that a non-null `!` ends an
+  operand, so the `/` after it is a division, that a `.tsx` file reads a `<` as a tag unless type
+  parameters (`<T,>`, `<T = X>`, `<const T,>`, `<T extends U>`) or a type (after `as`, `satisfies`,
+  `function`, `new`, in a type alias, or where a generic function type or a call signature follows)
+  follow, that `>>` and `>>>` are not tokens, so nested type arguments close one `>` at a time, and
+  that a `<<` is two `<` where it opens type arguments whose first type is a generic function type
+  (`Array<<T>(x: T) => T>`; `LeftShiftArithmetic` in `TypeScriptLexer.g4`), and that a number may end
+  in a dot (`2.`).
+- The Jackson streaming parser (`jackson-core`, Apache License 2.0), bundled in the `-all` jar under
+  `tech.konnek.fastcrap.shaded.com.fasterxml.jackson.core`.
+- The ANTLR 4 runtime (BSD 3-Clause), bundled in the `-all` jar under
+  `tech.konnek.fastcrap.shaded.org.antlr`.

@@ -1,13 +1,9 @@
 package tech.konnek.fastcrap;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.*;
+import java.nio.file.*;
 import java.util.List;
-import java.util.jar.JarEntry;
-import java.util.jar.JarOutputStream;
+import java.util.jar.*;
 import java.util.stream.Stream;
 
 public final class Jars {

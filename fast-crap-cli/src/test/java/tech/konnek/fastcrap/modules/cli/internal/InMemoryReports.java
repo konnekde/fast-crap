@@ -1,14 +1,9 @@
 package tech.konnek.fastcrap.modules.cli.internal;
 
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.RunMode;
+import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.scoring.ScoringResult;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 class InMemoryReports implements Reports {
 

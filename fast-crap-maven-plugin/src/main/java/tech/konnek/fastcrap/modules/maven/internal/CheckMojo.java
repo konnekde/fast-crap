@@ -1,23 +1,16 @@
 package tech.konnek.fastcrap.modules.maven.internal;
 
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.ReportsFactory;
-import tech.konnek.fastcrap.modules.reports.RunMode;
-import tech.konnek.fastcrap.modules.scoring.ScoringFactory;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.reports.*;
+import tech.konnek.fastcrap.modules.scoring.*;
 
-import org.apache.maven.plugin.AbstractMojo;
-import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugin.MojoFailureException;
-import org.apache.maven.plugins.annotations.LifecyclePhase;
+import org.apache.maven.plugin.*;
+import org.apache.maven.plugins.annotations.*;
 import org.apache.maven.plugins.annotations.Mojo;
-import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
 
 import java.io.File;
 import java.time.Clock;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 @Mojo(name = "check", defaultPhase = LifecyclePhase.VERIFY, threadSafe = true)
 public class CheckMojo extends AbstractMojo {
@@ -30,6 +23,12 @@ public class CheckMojo extends AbstractMojo {
 
     @Parameter
     private List<File> execFiles;
+
+    @Parameter
+    private List<File> coverageReports;
+
+    @Parameter
+    private List<File> sources;
 
     @Parameter(property = "fastcrap.missingCoverage", defaultValue = "uncovered")
     private String missingCoverage;
@@ -58,8 +57,10 @@ public class CheckMojo extends AbstractMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         final PluginSettings settings = new PluginSettings(project, threshold, classesDirectories, execFiles,
-                missingCoverage, coverage, htmlReport, jsonReport, xmlReport, includes, excludes);
-        final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(), getLog());
+                coverageReports, sources, missingCoverage, coverage, htmlReport, jsonReport, xmlReport, includes,
+                excludes);
+        final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(),
+                ScoringFactory.sourceScoring(), getLog());
         if (scored.isEmpty()) {
             return;
         }

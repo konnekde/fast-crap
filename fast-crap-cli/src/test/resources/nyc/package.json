@@ -1,0 +1,10 @@
+{
+  "name": "fast-crap-nyc-fixture",
+  "private": true,
+  "scripts": {
+    "test": "nyc --reporter=json node --test test/shapes.test.js"
+  },
+  "devDependencies": {
+    "nyc": "18.0.0"
+  }
+}

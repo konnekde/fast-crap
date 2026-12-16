@@ -1,12 +1,9 @@
 package tech.konnek.fastcrap;
 
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.*;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.util.function.Consumer;
 
 /** Writes {@code com.example.Crafted} with one static method whose instructions the caller lays out by hand. */

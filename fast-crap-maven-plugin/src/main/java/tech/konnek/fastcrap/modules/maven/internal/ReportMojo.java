@@ -1,23 +1,15 @@
 package tech.konnek.fastcrap.modules.maven.internal;
 
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.ReportsFactory;
-import tech.konnek.fastcrap.modules.reports.RunMode;
-import tech.konnek.fastcrap.modules.scoring.ScoringFactory;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.reports.*;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugins.annotations.LifecyclePhase;
-import org.apache.maven.plugins.annotations.Mojo;
-import org.apache.maven.plugins.annotations.Parameter;
-import org.apache.maven.reporting.AbstractMavenReport;
-import org.apache.maven.reporting.MavenReportException;
+import org.apache.maven.plugins.annotations.*;
+import org.apache.maven.reporting.*;
 
 import java.io.File;
 import java.time.Clock;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
+import java.util.*;
 
 @Mojo(name = "report", defaultPhase = LifecyclePhase.VERIFY, threadSafe = true)
 public class ReportMojo extends AbstractMavenReport {
@@ -30,6 +22,12 @@ public class ReportMojo extends AbstractMavenReport {
 
     @Parameter
     private List<File> execFiles;
+
+    @Parameter
+    private List<File> coverageReports;
+
+    @Parameter
+    private List<File> sources;
 
     @Parameter(property = "fastcrap.missingCoverage", defaultValue = "uncovered")
     private String missingCoverage;
@@ -82,7 +80,8 @@ public class ReportMojo extends AbstractMavenReport {
     protected void executeReport(Locale locale) throws MavenReportException {
         final PluginSettings settings = settings();
         try {
-            final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(), getLog());
+            final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(),
+                    ScoringFactory.sourceScoring(), getLog());
             if (scored.isEmpty()) {
                 return;
             }
@@ -95,7 +94,7 @@ public class ReportMojo extends AbstractMavenReport {
 
     private PluginSettings settings() {
         final File html = new File(getReportOutputDirectory(), getOutputName() + ".html");
-        return new PluginSettings(project, threshold, classesDirectories, execFiles, missingCoverage, coverage,
-                html, jsonReport, xmlReport, includes, excludes);
+        return new PluginSettings(project, threshold, classesDirectories, execFiles, coverageReports, sources,
+                missingCoverage, coverage, html, jsonReport, xmlReport, includes, excludes);
     }
 }

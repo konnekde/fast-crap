@@ -1,37 +1,24 @@
 package tech.konnek.fastcrap;
 
-import tech.konnek.fastcrap.modules.scoring.ClassFilter;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.ScoringFactory;
-import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.scoring.*;
 
+import org.jacoco.agent.AgentJar;
 import org.jacoco.core.data.ExecutionDataWriter;
-import org.jacoco.core.instr.Instrumenter;
-import org.jacoco.core.runtime.LoggerRuntime;
-import org.jacoco.core.runtime.RuntimeData;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.lang.reflect.Method;
+import java.io.*;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.nio.file.*;
+import java.util.*;
 import java.util.stream.Stream;
 
-import javax.tools.JavaCompiler;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
+import javax.tools.*;
 
 /**
- * Compiles fixture sources from the test resources, runs named methods under JaCoCo's runtime and writes
- * the resulting {@code jacoco.exec}. The compiled classes stay as javac wrote them; only the copies loaded
- * to run are instrumented.
+ * Compiles fixture sources from the test resources and runs named methods in a child JVM under the JaCoCo
+ * agent, which writes the {@code jacoco.exec}. The compiled classes stay as javac wrote them; only the
+ * copies the child loads are instrumented. A child JVM, not this one: PIT's JVMs switch JaCoCo's
+ * in-process instrumentation off.
  */
 public final class FixtureBuild {
 
@@ -41,18 +28,13 @@ public final class FixtureBuild {
 
     private final Path classes;
 
+    private static final Path AGENT = extractedAgent();
+
     private final Path exec;
 
-    private final RuntimeData data = new RuntimeData();
-
-    private final InstrumentingLoader loader;
-
-    private FixtureBuild(Path classes, Path exec) throws Exception {
+    private FixtureBuild(Path classes, Path exec) {
         this.classes = classes;
         this.exec = exec;
-        final LoggerRuntime runtime = new LoggerRuntime();
-        runtime.startup(data);
-        this.loader = new InstrumentingLoader(classes, new Instrumenter(runtime));
     }
 
     public static FixtureBuild compile(Path dir, String... sources) throws Exception {
@@ -112,11 +94,36 @@ public final class FixtureBuild {
     }
 
     public FixtureBuild run(String className, String methodName, Object... arguments) throws Exception {
-        final Method method = Arrays.stream(loader.loadClass(className).getDeclaredMethods())
-                .filter(candidate -> candidate.getName().equals(methodName))
-                .findFirst().orElseThrow();
-        method.invoke(null, arguments);
+        final Process child = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-javaagent:%s=destfile=%s,excludes=%s".formatted(AGENT, exec, FixtureRun.class.getName()),
+                "-cp", classes + File.pathSeparator + runnerLocation(),
+                FixtureRun.class.getName(), className, methodName)
+                .redirectErrorStream(true).start();
+        try (ObjectOutputStream stdin = new ObjectOutputStream(child.getOutputStream())) {
+            stdin.writeObject(arguments);
+        }
+        final String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        if (child.waitFor() != 0) {
+            throw new IllegalStateException(
+                    "fixture run of %s.%s failed:%n%s".formatted(className, methodName, output));
+        }
         return this;
+    }
+
+    private static Path runnerLocation() throws URISyntaxException {
+        return Path.of(FixtureRun.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    }
+
+    private static Path extractedAgent() {
+        try {
+            final Path jar = Files.createTempFile("jacocoagent", ".jar");
+            jar.toFile().deleteOnExit();
+            AgentJar.extractTo(jar.toFile());
+            return jar;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public Path classes() {
@@ -124,9 +131,10 @@ public final class FixtureBuild {
     }
 
     public Path exec() throws IOException {
-        try (OutputStream out = Files.newOutputStream(exec)) {
-            final ExecutionDataWriter writer = new ExecutionDataWriter(out);
-            data.collect(writer, writer, false);
+        if (Files.notExists(exec)) {
+            try (OutputStream out = Files.newOutputStream(exec)) {
+                new ExecutionDataWriter(out).flush();
+            }
         }
         return exec;
     }
@@ -167,30 +175,6 @@ public final class FixtureBuild {
             final Path target = src.resolve(Path.of(resource).getFileName().toString());
             Files.write(target, in.readAllBytes());
             return target;
-        }
-    }
-
-    private static final class InstrumentingLoader extends ClassLoader {
-
-        private final Path root;
-
-        private final Instrumenter instrumenter;
-
-        InstrumentingLoader(Path root, Instrumenter instrumenter) {
-            super(FixtureBuild.class.getClassLoader());
-            this.root = root;
-            this.instrumenter = instrumenter;
-        }
-
-        @Override
-        protected Class<?> findClass(String name) throws ClassNotFoundException {
-            try {
-                final byte[] original = Files.readAllBytes(root.resolve(name.replace('.', '/') + ".class"));
-                final byte[] instrumented = instrumenter.instrument(original, name);
-                return defineClass(name, instrumented, 0, instrumented.length);
-            } catch (IOException e) {
-                throw new ClassNotFoundException(name, e);
-            }
         }
     }
 }

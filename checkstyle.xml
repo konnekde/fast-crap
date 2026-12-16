@@ -39,6 +39,12 @@
         <property name="message" value="No suppressions; fix the cause in the code."/>
     </module>
 
+    <module name="RegexpMultiline">
+        <property name="id" value="wildcard-imports"/>
+        <property name="format" value="^import ((?:static )?)([\w.]+)\.\w+;\nimport \1\2\.\w+;"/>
+        <property name="message" value="Two imports from one package; collapse them into one wildcard import."/>
+    </module>
+
     <module name="LineLength">
         <property name="max" value="120"/>
         <property name="ignorePattern" value="^(package|import) .*"/>

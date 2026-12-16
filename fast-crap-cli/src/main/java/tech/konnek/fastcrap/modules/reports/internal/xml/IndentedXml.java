@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.reports.internal.xml;
 
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
+import javax.xml.stream.*;
 
 /** Writes elements one per line, two spaces per level; {@code XMLStreamWriter} has no indenting of its own. */
 final class IndentedXml {

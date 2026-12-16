@@ -2,9 +2,7 @@ package tech.konnek.fastcrap.modules.reports.internal.xml;
 
 import tech.konnek.fastcrap.modules.scoring.MethodScore;
 
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.DoubleStream;
 
 /** The figures crap4j's {@code stats} element holds that {@code Summary} does not. */

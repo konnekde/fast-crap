@@ -1,24 +1,16 @@
 package tech.konnek.fastcrap;
 
 import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.Dependency;
-import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.*;
 import com.tngtech.archunit.core.importer.ImportOption;
-import com.tngtech.archunit.junit.AnalyzeClasses;
-import com.tngtech.archunit.junit.ArchTest;
-import com.tngtech.archunit.lang.ArchCondition;
-import com.tngtech.archunit.lang.ArchRule;
-import com.tngtech.archunit.lang.ConditionEvents;
-import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.tngtech.archunit.junit.*;
+import com.tngtech.archunit.lang.*;
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.function.BiPredicate;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
 
 @AnalyzeClasses(packages = "tech.konnek.fastcrap", importOptions = ImportOption.DoNotIncludeTests.class)
 final class ModuleRulesTest {
@@ -32,6 +24,11 @@ final class ModuleRulesTest {
     private static final int MAX_MODULE_LEVELS = 3;
 
     private static final Set<String> ENTRY_POINTS = Set.of("FastCrapCommand");
+
+    private static final List<String> GENERATED_BY_ANTLR = List.of("PhpLexer", "PhpParser", "PhpParserVisitor",
+            "PhpParserBaseVisitor", "JavaScriptLexer", "JavaScriptParser", "JavaScriptParserVisitor",
+            "JavaScriptParserBaseVisitor", "TypeScriptLexer", "TypeScriptParser", "TypeScriptParserVisitor",
+            "TypeScriptParserBaseVisitor");
 
     private static final String PACKAGE_LAYOUT =
             "^" + BASE.replace(".", "\\.") + "\\.modules(\\.(?!internal\\b|plugin\\b)[a-z][a-z0-9]*)+"
@@ -177,6 +174,10 @@ final class ModuleRulesTest {
         return modulePath(javaClass) + ".internal." + segments.get(1);
     }
 
+    private static boolean generatedByAntlr(JavaClass javaClass) {
+        return GENERATED_BY_ANTLR.contains(javaClass.getSimpleName());
+    }
+
     private static boolean isFactory(JavaClass javaClass) {
         return javaClass.getSimpleName().endsWith("Factory") || ENTRY_POINTS.contains(javaClass.getSimpleName());
     }
@@ -237,7 +238,7 @@ final class ModuleRulesTest {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
                 if (item.isAnnotation() || item.reflect().isSealed()
-                        || item.isAnnotatedWith(FunctionalInterface.class)) {
+                        || item.isAnnotatedWith(FunctionalInterface.class) || generatedByAntlr(item)) {
                     return;
                 }
                 final long implementations = item.getSubclasses().stream()

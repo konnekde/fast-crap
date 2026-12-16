@@ -1,37 +1,22 @@
 package tech.konnek.fastcrap.modules.reports.internal;
 
 import tech.konnek.fastcrap.GoldenFile;
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.Reports;
+import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.reports.internal.xml.Crap4jXmlReportFile;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
+import org.junit.jupiter.params.provider.*;
+import org.w3c.dom.*;
 import org.xml.sax.InputSource;
 
-import java.io.IOException;
-import java.io.StringReader;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
 import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -50,7 +35,7 @@ class Crap4jXmlReportFileTest {
             score("com.example.Invoice", "total", "()D", "total()", 6, 0.1, 32.2, 5.6),
             score("com.example.Invoice", "id", "()I", "id()", 2, 1.0, 2.0, 0.0),
             score("com.example.Order", "<init>", "(Lcom/example/Cart;)V", "<init>(Cart)", 1, 1.0, 1.0, 0.0)),
-            new Summary(5, 3, 156.04, 24.55, 60.0, 30.0, CoverageKind.INSTRUCTION));
+            new Summary(5, 3, 156.04, 24.55, 60.0, 30.0, CoverageKind.INSTRUCTION), List.of());
 
     private static final List<String> LEFT_OUT = List.of("/crap_result/testClassDirectories",
             "/crap_result/sourceDirectories", "/crap_result/libClasspaths", "/crap_result/stats/global",
@@ -61,7 +46,7 @@ class Crap4jXmlReportFileTest {
 
     private static MethodScore score(String className, String methodName, String descriptor, String signature,
             int complexity, double coverage, double crap, double crapLoad) {
-        final MethodId id = new MethodId(className, methodName, descriptor, className + "#" + signature);
+        final MethodId id = new MethodId(className, methodName, descriptor, className + "#" + signature, "");
         return new MethodScore(id, complexity, coverage, crap, crapLoad, crapLoad > 0);
     }
 
@@ -97,6 +82,55 @@ class Crap4jXmlReportFileTest {
                 elementPaths(GoldenFile.read("crap4j-sample.xml")).stream()
                         .filter(path -> LEFT_OUT.stream().noneMatch(path::startsWith)).toList(),
                 elementPaths(Files.readString(file, StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void a_class_location_is_written_with_slashes(@TempDir Path dir) throws Exception {
+        final Path file = dir.resolve("report.xml");
+        final ReportFiles files = new ReportFiles("shop", List.of(Path.of("build\\clover.xml")),
+                Optional.empty(), Optional.empty(), Optional.of(file));
+
+        reports.write(MOCK_UP_WITH_IDS, files);
+
+        final Element location = (Element) DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(file.toFile()).getElementsByTagName("classDirectory").item(0);
+        assertEquals("build/clover.xml", location.getTextContent());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("javascriptRows")
+    void a_javascript_row_has_its_file_as_package_and_the_rest_as_class(String label, MethodId id,
+            String packageName, String className, String fullMethod, @TempDir Path dir) throws Exception {
+        final Path file = dir.resolve("report.xml");
+        final ScoringResult result = new ScoringResult(List.of(new MethodScore(id, 3, 1.0, 3.0, 0.0, false)),
+                new Summary(1, 0, 3.0, 0.0, 0.0, 30.0, CoverageKind.INSTRUCTION), List.of());
+
+        reports.write(result, xmlTo(file));
+
+        final Element method = (Element) DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(file.toFile()).getElementsByTagName("method").item(0);
+        assertEquals(List.of(packageName, className, fullMethod),
+                List.of("package", "className", "fullMethod").stream()
+                        .map(tag -> method.getElementsByTagName(tag).item(0).getTextContent()).toList());
+    }
+
+    static Stream<Arguments> javascriptRows() {
+        return Stream.of(
+                Arguments.of("a method",
+                        new MethodId("src/cart.js#Cart", "total", "", "src/cart.js#Cart.total", "src/cart.js"),
+                        "src/cart.js", "Cart", "Cart.total"),
+                Arguments.of("a file-level function",
+                        new MethodId("src/cart.js", "clamp", "", "src/cart.js#clamp", "src/cart.js"),
+                        "src/cart.js", "", "clamp"),
+                Arguments.of("a # in the path",
+                        new MethodId("C#/cart.js#Cart", "total", "", "C#/cart.js#Cart.total", "C#/cart.js"),
+                        "C#/cart.js", "Cart", "Cart.total"),
+                Arguments.of("a private method",
+                        new MethodId("src/cart.js#Cart", "#x", "", "src/cart.js#Cart.#x", "src/cart.js"),
+                        "src/cart.js", "Cart", "Cart.#x"),
+                Arguments.of("a not-parsed row with a # in its path",
+                        new MethodId("C#/old.js", "(not parsed)", "", "C#/old.js (not parsed)", "C#/old.js"),
+                        "C#/old.js", "", "(not parsed)"));
     }
 
     private static ReportFiles xmlTo(Path file) {

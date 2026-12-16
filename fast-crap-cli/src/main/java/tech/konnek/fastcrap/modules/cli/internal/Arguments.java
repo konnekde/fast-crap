@@ -1,26 +1,22 @@
 package tech.konnek.fastcrap.modules.cli.internal;
 
 import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.scoring.ClassFilter;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.InvalidInput;
-import tech.konnek.fastcrap.modules.scoring.ScoringRequest;
+import tech.konnek.fastcrap.modules.scoring.*;
 
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.nio.file.*;
+import java.util.*;
 
-record Arguments(ScoringRequest request, ReportFiles files) {
+record Arguments(ScoringTarget target, ReportFiles files) {
 
     private static final String CLASSES = "--classes";
 
+    private static final String COVERAGE_REPORT = "--coverage-report";
+
     private static final String EXEC = "--exec";
+
+    private static final String SOURCES = "--sources";
+
+    private static final String NEEDS_A_VALUE = "fast-crap: %s needs a value";
 
     private static final Path DEFAULT_HTML = Path.of("target/reports/fast-crap/index.html");
 
@@ -39,22 +35,68 @@ record Arguments(ScoringRequest request, ReportFiles files) {
     private static final String COVERAGE = "--coverage";
 
     private static final Set<String> FLAGS_WITH_A_VALUE =
-            Set.of(CLASSES, EXEC, THRESHOLD, HTML, JSON, XML, INCLUDE, EXCLUDE, COVERAGE);
+            Set.of(CLASSES, EXEC, COVERAGE_REPORT, SOURCES, THRESHOLD, HTML, JSON, XML, INCLUDE, EXCLUDE, COVERAGE);
 
-    private static final Set<String> REPEATABLE = Set.of(CLASSES, EXEC, INCLUDE, EXCLUDE);
+    private static final Set<String> REPEATABLE = Set.of(CLASSES, EXEC, COVERAGE_REPORT, SOURCES, INCLUDE, EXCLUDE);
 
     static Arguments parse(String... args) throws UsageException, InvalidInput {
         final Map<String, List<String>> given = valuesByFlag(args);
         final List<Path> classes = paths(given, CLASSES);
         final List<Path> execs = paths(given, EXEC);
+        final List<Path> reports = paths(given, COVERAGE_REPORT);
+        final List<Path> sources = paths(given, SOURCES);
+        checkTarget(classes, execs, reports, sources);
+        checkDirectories(all(given, SOURCES));
+        checkNotEmpty(all(given, INCLUDE), INCLUDE);
+        checkNotEmpty(all(given, EXCLUDE), EXCLUDE);
+        final double threshold = threshold(given);
+        final CoverageKind coverage = coverage(given);
+        final ClassFilter filter = new ClassFilter(all(given, INCLUDE), all(given, EXCLUDE));
+        final Path html = first(given, HTML).map(Path::of).orElse(DEFAULT_HTML);
+        final ScoringTarget target = reports.isEmpty()
+                ? new ScoringTarget.FromBytecode(new ScoringRequest(classes, execs, threshold, coverage, filter))
+                : new ScoringTarget.FromReports(
+                        new SourceScoringRequest(reports, sources, threshold, coverage, filter, workingDirectory()));
+        return new Arguments(target, new ReportFiles(workingDirectoryName(), reports.isEmpty() ? classes : reports,
+                Optional.of(html), first(given, JSON).map(Path::of), first(given, XML).map(Path::of)));
+    }
+
+    private static void checkTarget(List<Path> classes, List<Path> execs, List<Path> reports, List<Path> sources)
+            throws UsageException, InvalidInput {
+        if (reports.isEmpty()) {
+            checkBytecodeRun(classes, execs, sources);
+        } else if (!classes.isEmpty() || !execs.isEmpty()) {
+            throw new InvalidInput("fast-crap: --coverage-report cannot be combined with --classes or --exec; run "
+                    + "fast-crap once per target, each with its own --threshold");
+        }
+    }
+
+    private static void checkBytecodeRun(List<Path> classes, List<Path> execs, List<Path> sources)
+            throws UsageException, InvalidInput {
         if (classes.isEmpty() || execs.isEmpty()) {
             throw new UsageException();
         }
-        final ScoringRequest request = new ScoringRequest(classes, execs, threshold(given), coverage(given),
-                new ClassFilter(all(given, INCLUDE), all(given, EXCLUDE)));
-        final Path html = first(given, HTML).map(Path::of).orElse(DEFAULT_HTML);
-        return new Arguments(request, new ReportFiles(workingDirectoryName(), classes, Optional.of(html),
-                first(given, JSON).map(Path::of), first(given, XML).map(Path::of)));
+        if (!sources.isEmpty()) {
+            throw new InvalidInput("fast-crap: %s goes with %s, not with %s and %s".formatted(SOURCES,
+                    COVERAGE_REPORT, CLASSES, EXEC));
+        }
+    }
+
+    private static void checkDirectories(List<String> sources) throws UsageException, InvalidInput {
+        for (String source : sources) {
+            if (source.isEmpty()) {
+                throw new UsageException(NEEDS_A_VALUE.formatted(SOURCES));
+            }
+            if (!Files.isDirectory(Path.of(source))) {
+                throw new InvalidInput("fast-crap: %s %s is not a directory".formatted(SOURCES, source));
+            }
+        }
+    }
+
+    private static void checkNotEmpty(List<String> globs, String flag) throws UsageException {
+        if (globs.contains("")) {
+            throw new UsageException(NEEDS_A_VALUE.formatted(flag));
+        }
     }
 
     private static Map<String, List<String>> valuesByFlag(String... args) throws UsageException {
@@ -65,7 +107,7 @@ record Arguments(ScoringRequest request, ReportFiles files) {
                 throw new UsageException();
             }
             if (i + 1 == args.length) {
-                throw new UsageException("fast-crap: %s needs a value".formatted(flag));
+                throw new UsageException(NEEDS_A_VALUE.formatted(flag));
             }
             final List<String> values = given.computeIfAbsent(flag, key -> new ArrayList<>());
             values.add(args[i + 1]);
@@ -102,8 +144,12 @@ record Arguments(ScoringRequest request, ReportFiles files) {
         }
     }
 
+    private static Path workingDirectory() {
+        return Path.of("").toAbsolutePath();
+    }
+
     private static String workingDirectoryName() {
-        return Objects.toString(Path.of("").toAbsolutePath().getFileName(), "");
+        return Objects.toString(workingDirectory().getFileName(), "");
     }
 
     private static double number(String text) throws InvalidInput {

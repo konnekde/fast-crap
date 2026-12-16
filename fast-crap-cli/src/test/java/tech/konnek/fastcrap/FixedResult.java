@@ -1,10 +1,6 @@
 package tech.konnek.fastcrap;
 
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import java.util.List;
 
@@ -17,7 +13,7 @@ public final class FixedResult {
             score("com.example.Invoice#total()", 6, 0.1, 32.2, true),
             score("com.example.Invoice#id()", 2, 1.0, 2.0, false),
             score("com.example.Order#<init>(Cart)", 1, 1.0, 1.0, false)),
-            new Summary(412, 3, 156.04, 24.55, 0.7281553, 30.0, CoverageKind.INSTRUCTION));
+            new Summary(412, 3, 156.04, 24.55, 0.7281553, 30.0, CoverageKind.INSTRUCTION), List.of());
 
     private FixedResult() {
     }
@@ -25,12 +21,13 @@ public final class FixedResult {
     public static ScoringResult withCoverage(CoverageKind kind) {
         final Summary summary = MOCK_UP.summary();
         return new ScoringResult(MOCK_UP.scores(), new Summary(summary.methods(), summary.aboveThreshold(),
-                summary.highest(), summary.crapLoad(), summary.percentAboveThreshold(), summary.threshold(), kind));
+                summary.highest(), summary.crapLoad(), summary.percentAboveThreshold(), summary.threshold(), kind),
+                List.of());
     }
 
     public static MethodScore score(String displayName, int complexity, double coverage, double crap,
             boolean aboveThreshold) {
-        return new MethodScore(new MethodId("com.example.X", "m", "()V", displayName), complexity, coverage, crap, 0.0,
-                aboveThreshold);
+        return new MethodScore(new MethodId("com.example.X", "m", "()V", displayName, ""), complexity, coverage, crap,
+                0.0, aboveThreshold);
     }
 }

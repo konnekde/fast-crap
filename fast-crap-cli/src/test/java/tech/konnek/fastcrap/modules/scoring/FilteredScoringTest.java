@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring;
 
-import tech.konnek.fastcrap.FixtureBuild;
-import tech.konnek.fastcrap.Jars;
+import tech.konnek.fastcrap.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

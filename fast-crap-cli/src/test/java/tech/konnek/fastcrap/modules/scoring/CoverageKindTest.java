@@ -1,13 +1,11 @@
 package tech.konnek.fastcrap.modules.scoring;
 
-import tech.konnek.fastcrap.FixtureBuild;
-import tech.konnek.fastcrap.ScoreRows;
+import tech.konnek.fastcrap.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.*;
 
 import java.nio.file.Path;
 
@@ -66,6 +64,15 @@ class CoverageKindTest {
                 .score(THRESHOLD, kind);
 
         assertEquals(0.0, ScoreRows.row(result, "com.example.Mode#valueOf(String)").coverage());
+    }
+
+    @Test
+    void line_coverage_does_not_refuse_a_class_whose_only_code_is_a_private_empty_constructor() throws Exception {
+        final ScoringResult result = FixtureBuild.compile(dir, "fixtures/Constants.java", "fixtures/Tiny.java")
+                .run("com.example.Tiny", "ranOnce", 1)
+                .score(THRESHOLD, CoverageKind.LINE);
+
+        assertEquals(1.0, ScoreRows.row(result, "com.example.Tiny#ranOnce(int)").coverage());
     }
 
     @Test

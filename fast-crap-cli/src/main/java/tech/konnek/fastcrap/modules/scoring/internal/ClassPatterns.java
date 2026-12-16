@@ -3,35 +3,53 @@ package tech.konnek.fastcrap.modules.scoring.internal;
 import tech.konnek.fastcrap.modules.scoring.ClassFilter;
 
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.regex.*;
 
 final class ClassPatterns {
 
-    // "**", "*" or "?" in a glob such as com.example.**
-    private static final Pattern WILDCARD = Pattern.compile("\\*\\*|\\*|\\?");
+    private static final String DOUBLE_STAR = "**";
 
-    private static final Map<String, String> REGEX_OF = Map.of("**", ".*", "*", "[^.]*", "?", "[^.]");
+    private static final String ANY_CHARACTERS = ".*";
+
+    private static final Syntax CLASS_NAMES = new Syntax(
+            // "**", "*" or "?" in a glob such as com.example.**
+            Pattern.compile("\\*\\*|\\*|\\?"), Map.of(DOUBLE_STAR, ANY_CHARACTERS, "*", "[^.]*", "?", "[^.]"));
+
+    private static final Syntax PATHS = new Syntax(
+            // "**/" at the start of a segment, as in src/**/a.ts, or a "**", "*" or "?"
+            Pattern.compile("(?<![^/])\\*\\*/|\\*\\*|\\*|\\?"),
+            Map.of("**/", "(?:.*/)?", DOUBLE_STAR, ANY_CHARACTERS, "*", "[^/]*", "?", "[^/]"));
 
     private ClassPatterns() {
     }
 
     static boolean accepts(ClassFilter filter, String className) {
-        final boolean included = filter.includes().isEmpty()
-                || filter.includes().stream().anyMatch(glob -> matches(glob, className));
-        return included && filter.excludes().stream().noneMatch(glob -> matches(glob, className));
+        return accepts(filter, className, CLASS_NAMES);
     }
 
-    private static boolean matches(String glob, String className) {
-        final Matcher wildcards = WILDCARD.matcher(glob);
+    static boolean acceptsPath(ClassFilter filter, String path) {
+        return accepts(filter, path, PATHS);
+    }
+
+    private static boolean accepts(ClassFilter filter, String name, Syntax syntax) {
+        final boolean included = filter.includes().isEmpty()
+                || filter.includes().stream().anyMatch(glob -> matches(glob, name, syntax));
+        return included && filter.excludes().stream().noneMatch(glob -> matches(glob, name, syntax));
+    }
+
+    private static boolean matches(String glob, String name, Syntax syntax) {
+        final Matcher wildcards = syntax.wildcard().matcher(glob);
         final StringBuilder regex = new StringBuilder();
         int literalStart = 0;
         while (wildcards.find()) {
             regex.append(Pattern.quote(glob.substring(literalStart, wildcards.start())))
-                    .append(REGEX_OF.get(wildcards.group()));
+                    .append(syntax.regexOf().get(wildcards.group()));
             literalStart = wildcards.end();
         }
         regex.append(Pattern.quote(glob.substring(literalStart)));
-        return Pattern.matches(regex.toString(), className);
+        return Pattern.matches(regex.toString(), name);
+    }
+
+    private record Syntax(Pattern wildcard, Map<String, String> regexOf) {
     }
 }

@@ -13,7 +13,7 @@ enum MissingCoverage {
             return valueOf(value.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new MojoExecutionException(
-                    "fast-crap: missingCoverage must be uncovered or skip, got '" + value + "'", e);
+                    "fast-crap: missingCoverage must be uncovered or skip, got '" + value + "'");
         }
     }
 }

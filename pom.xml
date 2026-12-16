@@ -7,7 +7,7 @@
 
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-parent</artifactId>
-  <version>1.0.2-SNAPSHOT</version>
+  <version>2.0.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>fast-crap (parent)</name>
   <description>The CRAP metric for Java 21 and newer, read straight from compiled class files and JaCoCo exec files.</description>
@@ -50,6 +50,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
+    <antlr.version>4.13.2</antlr.version>
     <asm.version>9.10.1</asm.version>
     <jacoco.version>0.8.15</jacoco.version>
     <junit.version>5.14.5</junit.version>
@@ -82,8 +83,18 @@
         <version>${asm.version}</version>
       </dependency>
       <dependency>
+        <groupId>org.antlr</groupId>
+        <artifactId>antlr4-runtime</artifactId>
+        <version>${antlr.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.jacoco</groupId>
         <artifactId>org.jacoco.core</artifactId>
+        <version>${jacoco.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.jacoco</groupId>
+        <artifactId>org.jacoco.agent</artifactId>
         <version>${jacoco.version}</version>
       </dependency>
       <dependency>
@@ -97,6 +108,11 @@
         <groupId>com.tngtech.archunit</groupId>
         <artifactId>archunit-junit5</artifactId>
         <version>${archunit.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-core</artifactId>
+        <version>${jackson.version}</version>
       </dependency>
       <dependency>
         <groupId>com.fasterxml.jackson.core</groupId>
@@ -144,8 +160,74 @@
   </dependencyManagement>
 
   <build>
+    <!-- Pinned versions only: rule 'Pin every dependency to one exact version' in CLAUDE.md.
+         Runs in the validate phase of every module, so mvn verify (and CI) fails on a range, LATEST or RELEASE.
+         The IT projects under fast-crap-maven-plugin/src/it/ have their own parent and are not covered. -->
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <version>3.7.0</version>
+        <executions>
+          <execution>
+            <id>enforce-pinned-versions</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <banDynamicVersions>
+                  <!-- The modules of this project are SNAPSHOTs until the release job sets the version. -->
+                  <ignores>
+                    <ignore>tech.konnek.fast-crap:*</ignore>
+                  </ignores>
+                </banDynamicVersions>
+                <requirePluginVersions/>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
     <pluginManagement>
       <plugins>
+        <!-- Run by prefix in CI (help:evaluate, versions:set); pinned here so the prefix resolves to one version. -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-help-plugin</artifactId>
+          <version>3.6.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>versions-maven-plugin</artifactId>
+          <version>2.26.0</version>
+        </plugin>
+        <!-- Maven's built-in lifecycle plugins, pinned to the versions Maven 3.9.16 binds by default. -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-clean-plugin</artifactId>
+          <version>3.2.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-install-plugin</artifactId>
+          <version>3.1.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-deploy-plugin</artifactId>
+          <version>3.1.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-site-plugin</artifactId>
+          <version>3.12.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-resources-plugin</artifactId>
+          <version>3.4.0</version>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
@@ -172,6 +254,37 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-shade-plugin</artifactId>
           <version>3.6.2</version>
+        </plugin>
+        <plugin>
+          <groupId>org.antlr</groupId>
+          <artifactId>antlr4-maven-plugin</artifactId>
+          <version>${antlr.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>tech.konnek.fast-crap</groupId>
+          <artifactId>fast-crap-maven-plugin</artifactId>
+          <configuration>
+            <excludes>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserBaseVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserBaseVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser$*</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserVisitor</exclude>
+              <exclude>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserBaseVisitor</exclude>
+            </excludes>
+          </configuration>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
@@ -206,6 +319,26 @@
                 <goal>check</goal>
               </goals>
               <configuration>
+                <excludes>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpLexer.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpLexer$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParser.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParser$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParserVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/php/PhpParserBaseVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptLexer.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptLexer$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParser.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParser$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParserVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/javascript/JavaScriptParserBaseVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptLexer.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptLexer$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParser.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParser$*.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParserVisitor.class</exclude>
+                  <exclude>tech/konnek/fastcrap/modules/scoring/internal/typescript/TypeScriptParserBaseVisitor.class</exclude>
+                </excludes>
                 <rules>
                   <rule>
                     <element>BUNDLE</element>
@@ -236,6 +369,7 @@
             <includeTestSourceDirectory>true</includeTestSourceDirectory>
             <consoleOutput>true</consoleOutput>
             <violationSeverity>warning</violationSeverity>
+            <excludes>**/scoring/internal/php/PhpLexer.java,**/scoring/internal/php/PhpParser.java,**/scoring/internal/php/PhpParserVisitor.java,**/scoring/internal/php/PhpParserBaseVisitor.java,**/scoring/internal/javascript/JavaScriptLexer.java,**/scoring/internal/javascript/JavaScriptParser.java,**/scoring/internal/javascript/JavaScriptParserVisitor.java,**/scoring/internal/javascript/JavaScriptParserBaseVisitor.java,**/scoring/internal/typescript/TypeScriptLexer.java,**/scoring/internal/typescript/TypeScriptParser.java,**/scoring/internal/typescript/TypeScriptParserVisitor.java,**/scoring/internal/typescript/TypeScriptParserBaseVisitor.java</excludes>
           </configuration>
           <executions>
             <execution>
@@ -262,6 +396,20 @@
             <targetJdk>${maven.compiler.release}</targetJdk>
             <printFailingErrors>true</printFailingErrors>
             <failOnViolation>true</failOnViolation>
+            <excludes>
+              <exclude>**/scoring/internal/php/PhpLexer.java</exclude>
+              <exclude>**/scoring/internal/php/PhpParser.java</exclude>
+              <exclude>**/scoring/internal/php/PhpParserVisitor.java</exclude>
+              <exclude>**/scoring/internal/php/PhpParserBaseVisitor.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptLexer.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParser.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParserVisitor.java</exclude>
+              <exclude>**/scoring/internal/javascript/JavaScriptParserBaseVisitor.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptLexer.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptParser.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptParserVisitor.java</exclude>
+              <exclude>**/scoring/internal/typescript/TypeScriptParserBaseVisitor.java</exclude>
+            </excludes>
           </configuration>
           <executions>
             <execution>
@@ -411,6 +559,26 @@
               <targetClasses>
                 <param>tech.konnek.fastcrap.modules.*</param>
               </targetClasses>
+              <excludedClasses>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpLexer$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParser$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.php.PhpParserBaseVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptLexer$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParser$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptParserBaseVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptLexer$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParser$*</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserVisitor</param>
+                <param>tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptParserBaseVisitor</param>
+              </excludedClasses>
               <excludedTestClasses>
                 <param>*IT</param>
               </excludedTestClasses>

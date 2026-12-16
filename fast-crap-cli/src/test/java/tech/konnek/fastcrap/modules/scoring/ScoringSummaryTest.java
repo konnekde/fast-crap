@@ -2,8 +2,7 @@ package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.FixtureBuild;
 
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;

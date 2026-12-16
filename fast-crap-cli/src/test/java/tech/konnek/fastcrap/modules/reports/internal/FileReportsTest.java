@@ -1,16 +1,9 @@
 package tech.konnek.fastcrap.modules.reports.internal;
 
 import tech.konnek.fastcrap.FixedResult;
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.ReportsFactory;
+import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.reports.internal.html.HtmlReportFile;
-import tech.konnek.fastcrap.modules.scoring.CoverageKind;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -21,19 +14,13 @@ import org.xml.sax.InputSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Optional;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class FileReportsTest {
 
@@ -117,6 +104,18 @@ class FileReportsTest {
         assertTrue(thrown.getMessage().startsWith("fast-crap: cannot write " + file + " ("), thrown.getMessage());
     }
 
+    @Test
+    void a_file_that_cannot_be_written_is_named_with_slashes(@TempDir Path dir) throws IOException {
+        final Path blocker = Files.writeString(dir.resolve("blocker"), "a file, not a directory");
+        final Path file = blocker.resolve("reports\\index.html");
+
+        final ReportNotWritten thrown =
+                assertThrows(ReportNotWritten.class, () -> reports.write(FixedResult.MOCK_UP, htmlAt(file)));
+
+        assertTrue(thrown.getMessage().startsWith("fast-crap: cannot write %s/reports/index.html (".formatted(blocker)),
+                thrown.getMessage());
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "a control character|1", "a lone high surrogate|55296", "a lone low surrogate|56320",
@@ -124,9 +123,9 @@ class FileReportsTest {
     void every_report_is_valid_for_a_method_name_that_xml_or_utf_8_cannot_hold(String label, int character,
             @TempDir Path dir) throws Exception {
         final String name = "m" + (char) character + "x";
-        final MethodId id = new MethodId("com.example.X", name, "()V", "com.example.X#" + name + "()");
+        final MethodId id = new MethodId("com.example.X", name, "()V", "com.example.X#" + name + "()", "");
         final ScoringResult result = new ScoringResult(List.of(new MethodScore(id, 3, 0.0, 12.0, 6.0, true)),
-                new Summary(1, 1, 12.0, 6.0, 100.0, 6.0, CoverageKind.INSTRUCTION));
+                new Summary(1, 1, 12.0, 6.0, 100.0, 6.0, CoverageKind.INSTRUCTION), List.of());
         final ReportFiles files = new ReportFiles("shop", List.of(), Optional.of(dir.resolve("index.html")),
                 Optional.of(dir.resolve("scores.json")), Optional.of(dir.resolve("report.xml")));
 

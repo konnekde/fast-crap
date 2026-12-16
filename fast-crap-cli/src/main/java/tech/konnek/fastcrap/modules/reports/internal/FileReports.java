@@ -1,18 +1,11 @@
 package tech.konnek.fastcrap.modules.reports.internal;
 
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.ReportNotWritten;
-import tech.konnek.fastcrap.modules.reports.Reports;
-import tech.konnek.fastcrap.modules.reports.RunMode;
-import tech.konnek.fastcrap.modules.scoring.MethodId;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
+import tech.konnek.fastcrap.modules.reports.*;
+import tech.konnek.fastcrap.modules.scoring.*;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Optional;
+import java.nio.file.*;
+import java.util.*;
 import java.util.regex.Pattern;
 
 public final class FileReports implements Reports {
@@ -52,14 +45,15 @@ public final class FileReports implements Reports {
     }
 
     private static ScoringResult writable(ScoringResult result) {
-        return new ScoringResult(result.scores().stream().map(FileReports::writable).toList(), result.summary());
+        return new ScoringResult(result.scores().stream().map(FileReports::writable).toList(), result.summary(),
+                result.warnings());
     }
 
     private static MethodScore writable(MethodScore score) {
         final MethodId id = score.id();
         return new MethodScore(new MethodId(writable(id.className()), writable(id.methodName()),
-                writable(id.descriptor()), writable(id.displayName())), score.complexity(), score.coverage(),
-                score.crap(), score.crapLoad(), score.aboveThreshold());
+                writable(id.descriptor()), writable(id.displayName()), writable(id.file())), score.complexity(),
+                score.coverage(), score.crap(), score.crapLoad(), score.aboveThreshold());
     }
 
     private static String writable(String name) {

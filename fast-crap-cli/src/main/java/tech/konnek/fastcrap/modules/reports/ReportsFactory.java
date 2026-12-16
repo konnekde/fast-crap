@@ -1,7 +1,6 @@
 package tech.konnek.fastcrap.modules.reports;
 
-import tech.konnek.fastcrap.modules.reports.internal.ConsoleSummary;
-import tech.konnek.fastcrap.modules.reports.internal.FileReports;
+import tech.konnek.fastcrap.modules.reports.internal.*;
 import tech.konnek.fastcrap.modules.reports.internal.html.HtmlReportFile;
 import tech.konnek.fastcrap.modules.reports.internal.json.JsonReportFile;
 import tech.konnek.fastcrap.modules.reports.internal.xml.Crap4jXmlReportFile;

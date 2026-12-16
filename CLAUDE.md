@@ -48,6 +48,11 @@
 - The dev-team plugin's own files (`knowledge/*.md`, `.claude/agents/`) live in the plugin, never this repo — never search for them here.
 - After a code review: present findings as a per-finding interview — batched `AskUserQuestion` rounds, one decision per finding, every question with a freeform option, each fix applied as approved. Never one bundled fix-vs-report prompt; this overrides the dev-team skill's aggregate step.
 
+**Pin every dependency to one exact version.**
+- Every manifest: Maven, npm `package.json`, CI tool versions (`java-version`), docker image tags, GitHub Actions.
+- No ranges (`^`, `~`, `>=`, `[1.0,2.0)`), no upper bounds, no floating tags (`node:22`, `latest`, `java-version: 21`).
+- npm fixtures commit their lockfile, so transitive versions are pinned too.
+
 ## Instruction files
 
 - Read a file when its **Read when** applies.

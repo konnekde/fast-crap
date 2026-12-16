@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.example.it</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0</version>
+    <relativePath>../parent/pom.xml</relativePath>
+  </parent>
+
+  <artifactId>coverage-report</artifactId>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>tech.konnek.fast-crap</groupId>
+        <artifactId>fast-crap-maven-plugin</artifactId>
+        <configuration>
+          <coverageReports>
+            <coverageReport>coverage/coverage-final.json</coverageReport>
+          </coverageReports>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>broken</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>tech.konnek.fast-crap</groupId>
+            <artifactId>fast-crap-maven-plugin</artifactId>
+            <configuration>
+              <coverageReports combine.children="append">
+                <coverageReport>coverage/broken.json</coverageReport>
+              </coverageReports>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>exclude</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>tech.konnek.fast-crap</groupId>
+            <artifactId>fast-crap-maven-plugin</artifactId>
+            <configuration>
+              <excludes>
+                <exclude>**/format.js</exclude>
+              </excludes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>include</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>tech.konnek.fast-crap</groupId>
+            <artifactId>fast-crap-maven-plugin</artifactId>
+            <configuration>
+              <includes>
+                <include>**/format.js</include>
+              </includes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>xml</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>tech.konnek.fast-crap</groupId>
+            <artifactId>fast-crap-maven-plugin</artifactId>
+            <configuration>
+              <xmlReport>${project.build.directory}/reports/fast-crap/crap4j.xml</xmlReport>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

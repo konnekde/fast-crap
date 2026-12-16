@@ -1,14 +1,10 @@
 package tech.konnek.fastcrap.modules.reports.internal;
 
-import tech.konnek.fastcrap.modules.reports.ReportFiles;
-import tech.konnek.fastcrap.modules.reports.RunMode;
-import tech.konnek.fastcrap.modules.scoring.MethodScore;
-import tech.konnek.fastcrap.modules.scoring.ScoringResult;
-import tech.konnek.fastcrap.modules.scoring.Summary;
+import tech.konnek.fastcrap.modules.reports.*;
+import tech.konnek.fastcrap.modules.scoring.*;
+import tech.konnek.fastcrap.utils.PathText;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.stream.Collectors;
 
 public final class ConsoleSummary {
@@ -40,7 +36,7 @@ public final class ConsoleSummary {
                     .forEach(lines::add);
             lines.add("");
         }
-        files.html().ifPresent(file -> lines.add(format("HTML report: %s", file)));
+        files.html().ifPresent(file -> lines.add(format("HTML report: %s", PathText.slashed(file))));
         lines.add(ending(summary, mode));
         return lines;
     }
