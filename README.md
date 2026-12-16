@@ -529,6 +529,45 @@ JavaScript and TypeScript from the Istanbul `coverage-final.json` and the `.js`,
 `.jsx` and `.ts`, `.mts`, `.cts`, `.tsx` sources it names. The sources are parsed with ANTLR grammars, so
 neither PHP nor Node is needed to score.
 
+Score them with the native binary, which needs no Java (see [Installation](#installation) for the download and
+the checksum check). Each release has one binary per platform:
+
+| Platform | Binary |
+|---|---|
+| Linux x64 (glibc: Debian, Ubuntu, Fedora, the `php` and `node` images; not Alpine) | `fast-crap-<version>-linux-x64` |
+| macOS Apple silicon | `fast-crap-<version>-macos-arm64` |
+| Windows x64 | `fast-crap-<version>-windows-x64.exe` |
+
+Every variant on every platform -- a Clover report (PHPUnit), an Istanbul report (Vitest, Jest, c8, nyc), a
+Cobertura report, branch coverage, and a report written inside a container:
+
+```text
+# Linux
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report coverage/coverage-final.json --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report build/cobertura.xml --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report coverage/coverage-final.json --coverage branch --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --sources . --threshold 30
+
+# macOS
+./fast-crap-<version>-macos-arm64 --coverage-report build/clover.xml --threshold 30
+./fast-crap-<version>-macos-arm64 --coverage-report coverage/coverage-final.json --threshold 30
+./fast-crap-<version>-macos-arm64 --coverage-report build/cobertura.xml --threshold 30
+./fast-crap-<version>-macos-arm64 --coverage-report coverage/coverage-final.json --coverage branch --threshold 30
+./fast-crap-<version>-macos-arm64 --coverage-report build/clover.xml --sources . --threshold 30
+```
+
+```text
+# Windows (PowerShell)
+.\fast-crap-<version>-windows-x64.exe --coverage-report build\clover.xml --threshold 30
+.\fast-crap-<version>-windows-x64.exe --coverage-report coverage\coverage-final.json --threshold 30
+.\fast-crap-<version>-windows-x64.exe --coverage-report build\cobertura.xml --threshold 30
+.\fast-crap-<version>-windows-x64.exe --coverage-report coverage\coverage-final.json --coverage branch --threshold 30
+.\fast-crap-<version>-windows-x64.exe --coverage-report build\clover.xml --sources . --threshold 30
+```
+
+The examples below use the Linux binary; the other two take the same flags.
+
 ```text
 phpunit --coverage-clover build/clover.xml
 ./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --threshold 30
