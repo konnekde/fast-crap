@@ -8,3 +8,13 @@ updates:
     # `ci:` is a no-release commit type (see .github/scripts/next-version.sh): these PRs never publish.
     commit-message:
       prefix: ci
+
+  # The reactor (root pom.xml and its modules); the src/it test poms are not modules and stay as they are.
+  # The npm test fixtures are left out on purpose: their pinned versions produced the recorded coverage reports.
+  # `build:` is a no-release commit type: a bump ships with the next feat or fix release.
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
