@@ -531,7 +531,7 @@ neither PHP nor Node is needed to score.
 
 ```text
 phpunit --coverage-clover build/clover.xml
-java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --threshold 30
 ```
 
 Every JavaScript or TypeScript test runner that can write Istanbul's `json` reporter works; the
@@ -542,7 +542,7 @@ npx vitest run --coverage --coverage.reporter=json
 npx jest --coverage --coverageReporters=json
 npx c8 --reporter=json npm test
 npx nyc --reporter=json npm test
-java -jar fast-crap-cli-<version>-all.jar --coverage-report coverage/coverage-final.json --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report coverage/coverage-final.json --threshold 30
 ```
 
 A team whose pipeline already writes Cobertura XML can score from that file instead, for PHP,
@@ -554,7 +554,7 @@ npx vitest run --coverage --coverage.reporter=cobertura
 npx jest --coverage --coverageReporters=cobertura
 npx c8 --reporter=cobertura npm test
 npx nyc --reporter=cobertura npm test
-java -jar fast-crap-cli-<version>-all.jar --coverage-report build/cobertura.xml --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report build/cobertura.xml --threshold 30
 ```
 
 Under `--coverage instruction`, a Cobertura report counts lines, not statements, so each Cobertura
@@ -584,7 +584,7 @@ where the sources are on this machine:
 
 ```text
 docker run --rm -v "$PWD:/app" -w /app php:8.3 vendor/bin/phpunit --coverage-clover build/clover.xml
-java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --sources . --threshold 30
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --sources . --threshold 30
 ```
 
 - A path the report names that is a file on this machine is used as it is, `--sources` or not.
