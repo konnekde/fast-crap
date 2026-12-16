@@ -39,6 +39,11 @@ jobs:
       - name: Test the release version script
         run: .github/scripts/test-next-version.sh
 
+      - name: Test the native asset name and checksum scripts
+        run: |
+          .github/scripts/test-native-asset-name.sh
+          .github/scripts/test-native-checksums.sh
+
       # Until the first slice adds pom.xml there is nothing to build; setup-java's maven cache needs one.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: hashFiles('pom.xml') != ''
@@ -54,6 +59,15 @@ jobs:
       - name: Smoke-test the CLI jar
         if: hashFiles('pom.xml') != ''
         run: java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help
+
+      - name: Test the native smoke script against the CLI jar
+        if: hashFiles('pom.xml') != ''
+        run: .github/scripts/test-native-smoke.sh fast-crap-cli/target/fast-crap-cli-*-all.jar
+
+      # Nothing is uploaded: the bundle that would go to Central is listed and compared to an allowlist.
+      - name: Release dry run
+        if: hashFiles('pom.xml') != ''
+        run: .github/scripts/release-dry-run.sh
 
       - name: Check ASM, JaCoCo, ANTLR and Jackson are relocated in the CLI jar
         if: hashFiles('pom.xml') != ''
@@ -98,11 +112,139 @@ jobs:
           name: fast-crap-report
           path: '*/target/reports/fast-crap/index.html'
 
+  # The native binary of the CLI on three platforms, smoke-tested against the jar. On the Linux leg the tests run
+  # (they write the JaCoCo file the self-score row reads); the others skip them, the check job runs the suite.
+  # On a push to main with something to release the legs build at the release version and keep the binary for the
+  # release job.
+  native:
+    name: native (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            binary: fast-crap
+            maven-args: ''
+            smoke-extra: fast-crap-cli/target/classes fast-crap-cli/target/jacoco.exec
+            graalvm-archive: graalvm-community-jdk-25i3-25.0.4.1_linux-x64_bin.tar.gz
+            graalvm-sha256: b2bc38d0c4141426eb44d0eefa3cc172c96faf92727d703b61541699128b6fc7
+            sha256-cmd: sha256sum
+            native-image: native-image
+          - os: macos-14
+            binary: fast-crap
+            maven-args: -DskipTests
+            smoke-extra: ''
+            graalvm-archive: graalvm-community-jdk-25i3-25.0.4.1_macos-aarch64_bin.tar.gz
+            graalvm-sha256: ebfab1d74420f355a459076162012d6835fa6068bd9d2f230f1fcaf7ee0dd923
+            sha256-cmd: shasum -a 256
+            native-image: native-image
+          - os: windows-latest
+            binary: fast-crap.exe
+            maven-args: -DskipTests
+            smoke-extra: ''
+            graalvm-archive: graalvm-community-jdk-25i3-25.0.4.1_windows-x64_bin.zip
+            graalvm-sha256: 770a0d78aba4c19bd40ee410ec82afbbee8e33fdd762e509006ac64e1007b4ce
+            sha256-cmd: sha256sum
+            native-image: native-image.cmd
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows checks files out with CRLF line endings, which bash cannot run and which would move the fixtures' text.
+      - name: Keep the line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GraalVM Community 25.3.4.1 (JDK 25.0.4.1), release tag graal-25.3.4.1 of graalvm/graalvm-ce-builds. That
+      # tag is not one setup-graalvm can resolve, so the archive is fetched here, checked against the SHA-256
+      # pinned in the matrix (a mismatch fails the job) and installed by setup-java's jdkfile distribution.
+      - name: Download GraalVM
+        id: graalvm
+        env:
+          ARCHIVE: ${{ matrix.graalvm-archive }}
+          SHA256: ${{ matrix.graalvm-sha256 }}
+          SHA256_CMD: ${{ matrix.sha256-cmd }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/$ARCHIVE" "https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.3.4.1/$ARCHIVE"
+          echo "$SHA256  $RUNNER_TEMP/$ARCHIVE" | $SHA256_CMD --check -
+          echo "file=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
+
+      # java-version is the JDK's 25.0.4.1 in the semver form setup-java uses; it names the tool cache folder only.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: jdkfile
+          jdk-file: ${{ steps.graalvm.outputs.file }}
+          java-version: '25.0.4+1'
+          cache: maven
+
+      # The native-maven-plugin runs native-image from the JDK's bin directory, which setup-java put on the PATH.
+      - name: Show the JDK and native-image versions
+        env:
+          NATIVE_IMAGE: ${{ matrix.native-image }}
+        run: |
+          java -version
+          "$NATIVE_IMAGE" --version
+
+      - name: Work out the next version
+        id: version
+        run: .github/scripts/next-version.sh
+
+      - name: Set the release version
+        id: release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.version.outputs.skip != 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          mvn -B -ntp versions:set -DnewVersion="$NEXT" -DgenerateBackupPoms=false
+          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
+
+      - name: Build the native binary
+        env:
+          MAVEN_ARGS: ${{ matrix.maven-args }}
+        run: mvn -B -ntp -P native -pl fast-crap-cli package $MAVEN_ARGS
+
+      - name: Smoke-test the binary against the jar
+        env:
+          BINARY: ${{ matrix.binary }}
+          SMOKE_EXTRA: ${{ matrix.smoke-extra }}
+        run: .github/scripts/native-smoke.sh "fast-crap-cli/target/$BINARY" fast-crap-cli/target/fast-crap-cli-*-all.jar $SMOKE_EXTRA
+
+      - name: Run in images without Java
+        if: runner.os == 'Linux'
+        run: |
+          .github/scripts/native-no-java.sh php:8.4.28-cli fast-crap-cli/target/fast-crap
+          .github/scripts/native-no-java.sh node:22.24.0 fast-crap-cli/target/fast-crap
+
+      - name: Name the binary for the release
+        id: asset
+        if: steps.release.outputs.next != ''
+        env:
+          NEXT: ${{ steps.release.outputs.next }}
+          BINARY: ${{ matrix.binary }}
+        run: |
+          name=$(.github/scripts/native-asset-name.sh "$NEXT" "$RUNNER_OS" "$RUNNER_ARCH")
+          mkdir dist
+          cp "fast-crap-cli/target/$BINARY" "dist/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.asset.outputs.name != ''
+        with:
+          name: native-${{ steps.asset.outputs.name }}
+          path: dist/${{ steps.asset.outputs.name }}
+          if-no-files-found: error
+
   # Every push to main that passes the checks and carries a feat, fix, perf, revert or breaking
   # commit is released: published to Maven Central, committed, tagged, and given a GitHub release.
   # See .github/scripts/next-version.sh for how the version is worked out.
   release:
-    needs: [check, self-score]
+    needs: [check, self-score, native]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # waitUntil=published makes the deploy wait until Central has the version live.
@@ -145,6 +287,20 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.version.outputs.skip != 'true'
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: binaries
+
+      # Fails the release, before anything is published, when a binary is missing or built at another version.
+      - name: Checksum the native binaries
+        if: steps.version.outputs.skip != 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: .github/scripts/native-checksums.sh binaries "$NEXT"
+
       # Published before anything is tagged or pushed: a failed upload leaves main as it was,
       # and a re-run starts over cleanly.
       - name: Publish to Maven Central
@@ -183,5 +339,5 @@ jobs:
           NEXT: ${{ steps.version.outputs.next }}
         run: |
           gh release create "v$NEXT" --title "v$NEXT" --generate-notes \
-            --notes "Maven Central: \`tech.konnek.fast-crap:fast-crap-maven-plugin:$NEXT\` and \`tech.konnek.fast-crap:fast-crap-cli:$NEXT\`." \
-            "fast-crap-cli/target/fast-crap-cli-$NEXT-all.jar"
+            --notes "Maven Central: \`tech.konnek.fast-crap:fast-crap-maven-plugin:$NEXT\` and \`tech.konnek.fast-crap:fast-crap-cli:$NEXT\`. Native binaries for Linux, macOS and Windows, and \`SHA256SUMS\`, are attached." \
+            "fast-crap-cli/target/fast-crap-cli-$NEXT-all.jar" binaries/*

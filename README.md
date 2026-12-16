@@ -84,6 +84,39 @@ everything it needs and runs with Java 21 or newer:
 [Using the command line](#using-the-command-line). The same jar without the `-all` classifier,
 `tech.konnek.fast-crap:fast-crap-cli`, is on Maven Central.
 
+**Native binary, no Java needed.** Every [GitHub release](../../releases/latest) also has the
+command-line tool as one file per platform, plus a `SHA256SUMS` file; it takes the same flags as the
+jar. Replace `<version>` with the release number:
+
+```text
+# Linux (x64, glibc: Debian, Ubuntu, Fedora; the php and node images; not Alpine)
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/fast-crap-<version>-linux-x64
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+chmod +x fast-crap-<version>-linux-x64
+./fast-crap-<version>-linux-x64 --coverage-report build/clover.xml --threshold 30
+
+# macOS (Apple silicon)
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/fast-crap-<version>-macos-arm64
+curl -LO https://github.com/konnekde/fast-crap/releases/download/v<version>/SHA256SUMS
+shasum -a 256 -c --ignore-missing SHA256SUMS
+chmod +x fast-crap-<version>-macos-arm64
+xattr -d com.apple.quarantine fast-crap-<version>-macos-arm64
+./fast-crap-<version>-macos-arm64 --coverage-report build/clover.xml --threshold 30
+```
+
+```text
+# Windows (x64, PowerShell)
+Invoke-WebRequest -Uri https://github.com/konnekde/fast-crap/releases/download/v<version>/fast-crap-<version>-windows-x64.exe -OutFile fast-crap-<version>-windows-x64.exe
+Invoke-WebRequest -Uri https://github.com/konnekde/fast-crap/releases/download/v<version>/SHA256SUMS -OutFile SHA256SUMS
+(Get-FileHash .\fast-crap-<version>-windows-x64.exe -Algorithm SHA256).Hash   # equals the line for this file in SHA256SUMS
+.\fast-crap-<version>-windows-x64.exe --coverage-report build\clover.xml --threshold 30
+```
+
+- The Linux binary needs glibc; it does not run on Alpine (musl).
+- The macOS binary is not signed. A file downloaded with a browser carries a quarantine mark that
+  `xattr -d com.apple.quarantine <file>` removes; `curl` downloads have none.
+
 ## Quick start
 
 Run your tests with the JaCoCo agent as usual (this leaves `target/jacoco.exec`), then:

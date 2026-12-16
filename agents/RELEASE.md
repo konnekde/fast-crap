@@ -14,10 +14,31 @@
 1. `gitleaks git --redact -v .` over the full git history (the pinned release binary, checked
    against its published checksums) -- the secret scan; any finding fails the job
 2. `python3 scripts/check-wiki-docs.py` -- the plan checker
-3. `.github/scripts/test-next-version.sh` -- the tests of the version script
+3. `.github/scripts/test-next-version.sh`, `test-native-asset-name.sh` and `test-native-checksums.sh` --
+   the tests of the version, release asset name and checksum scripts
 4. once `pom.xml` exists: `mvn -B -ntp verify` on JDK 21 (Temurin) -- tests, static analysis,
    coverage -- then `java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help`, which proves
    the shaded jar starts
+5. `.github/scripts/test-native-smoke.sh` -- the tests of the smoke script, with stand-ins for the binary
+6. `.github/scripts/release-dry-run.sh` -- the release dry run: `mvn -P release deploy -DskipUpload=true
+   -Dgpg.skip` at version 2.0.0 in a throwaway copy of the tree, then the files of `central-bundle.zip`
+   compared to an exact allowlist (jars, POMs, sources, Javadoc and their checksums, no native binary);
+   nothing is sent to Central
+
+### 1b. Every push and pull request builds the native binary
+
+- `ci.yml`, job **native**, a matrix of `ubuntu-latest` (linux-x64), `macos-14` (macos-arm64) and
+  `windows-latest` (windows-x64), each on GraalVM Community 25.3.4.1 (JDK 25.0.4.1). A step downloads the archive from the
+  `graal-25.3.4.1` release of `graalvm/graalvm-ce-builds` and checks it against a SHA-256 pinned in the matrix,
+  then `actions/setup-java` (`distribution: jdkfile`, pinned by commit SHA) installs it; `setup-graalvm` cannot
+  resolve that release. A new GraalVM release means a new tag, archive names and checksums in the matrix.
+- Each leg runs `mvn -B -ntp -P native -pl fast-crap-cli package` and then `.github/scripts/native-smoke.sh`:
+  the CLI jar and the binary run the same fixtures and must print the same output, write the same
+  reports and exit with the same code. The Linux leg runs the tests (they write `target/jacoco.exec`, which
+  the self-score row reads) and also runs the binary in pinned `php` and `node` images that have no Java
+  (`native-no-java.sh`); the macOS and Windows legs build with `-DskipTests`, the **check** job runs the suite.
+- Linux binaries need glibc; Alpine (musl) is not supported.
+- The macOS binary ships unsigned; the README names `xattr -d com.apple.quarantine <file>` for a browser download.
 
 ### 2. Commit messages decide the version
 
@@ -47,15 +68,22 @@
 
 ### 4. The release job
 
-- `ci.yml`, job **release**: runs after **check** and **self-score** on a push to `main` only, one at a time
+- `ci.yml`, job **release**: runs after **check**, **self-score** and **native** on a push to `main` only, one at a time
   (`concurrency: release`), never for pull requests.
 - Its checkout keeps no credentials (`persist-credentials: false`); the workflow token reaches only
   the push step.
 
+0. before the job starts, the three **native** legs worked out the same next version, ran
+   `mvn versions:set` to it, built and smoke-tested their binary and uploaded it as
+   `fast-crap-<version>-linux-x64`, `fast-crap-<version>-macos-arm64` and
+   `fast-crap-<version>-windows-x64.exe` (`.github/scripts/native-asset-name.sh`); a failed leg stops the
+   release here, before anything is published
 1. works out the next version; stops here when there is nothing to release
 2. fetches `origin/main` and stops with an error when it is no longer the commit being released
    (`$GITHUB_SHA`): a push that landed after this run started
-3. `mvn versions:set` to the release version, then
+3. downloads the three binaries and writes `SHA256SUMS` over them (`.github/scripts/native-checksums.sh`, which
+   stops the job when a binary is missing or named for another version), then
+   `mvn versions:set` to the release version, then
    `mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true -Dcheckstyle.skip -Dpmd.skip -Dspotbugs.skip -Djacoco.skip`:
    sources and Javadoc jars, GPG signatures, upload to the Central Portal, waiting until the
    version is published; the tests and gates are not repeated, the **check** job ran them
@@ -64,8 +92,10 @@
    `chore(release): next development version ...` and pushes both commits and the tag to `main`,
    authenticating with the workflow token on that one command line
 5. creates the GitHub release with generated notes, naming the Central coordinates and attaching
-   `fast-crap-cli-<version>-all.jar`
+   `fast-crap-cli-<version>-all.jar`, the three native binaries and `SHA256SUMS`
 
+- The native binaries are built before Central is published (D188): a failed leg stops the release
+  with nothing published, nothing tagged and no release page.
 - Central is published before anything is tagged or pushed: a failed upload leaves `main` as it
   was, and re-running the job starts over cleanly.
 - After a release, pull before the next commit: `main` has moved by two commits.
@@ -82,6 +112,15 @@
   update pull requests. Its commits are prefixed `ci:`, which is no release.
 - `next-version.sh` accepts only `MAJOR.MINOR.PATCH` as the next version and stops with an error
   otherwise: the POM's text never reaches the shell arithmetic or `$GITHUB_OUTPUT` unchecked.
+
+### Where each artifact goes
+
+- Java artifacts to Maven Central, everything else to the GitHub release page only.
+- Central gets `fast-crap-cli` (and its `-all` jar) and `fast-crap-maven-plugin` with their sources, Javadoc and
+  signatures. The `native` profile is never active in the release job's `mvn -P release deploy`, and the binaries
+  are not attached to the Maven project, so nothing native reaches Central; the release dry run checks that.
+- The GitHub release page gets the `-all` jar, the three binaries and `SHA256SUMS`. The Maven parameters
+  (`coverageReports`, `sources`, ...) belong to the plugin only: the binary is the CLI and nothing of the plugin.
 
 ## Prerequisites
 
@@ -118,8 +157,14 @@
 
 | File | Purpose |
 |---|---|
-| `.github/workflows/ci.yml` | job `check` on every push and pull request; job `release` on push to `main` |
+| `.github/workflows/ci.yml` | jobs `check`, `self-score` and `native` on every push and pull request; job `release` on push to `main` |
 | `.github/dependabot.yml` | weekly updates of the pinned actions in `ci.yml`, commit prefix `ci` |
 | `.github/scripts/next-version.sh` | the next version from the commits since the last tag |
 | `.github/scripts/test-next-version.sh` | its tests, run by the `check` job |
+| `.github/scripts/native-smoke.sh`, `test-native-smoke.sh` | the jar and the binary on the same fixtures, compared; its tests |
+| `.github/scripts/native-no-java.sh` | the Linux binary in an image without Java |
+| `.github/scripts/native-asset-name.sh`, `test-native-asset-name.sh` | the release asset name per version, OS and arch; its tests |
+| `.github/scripts/native-checksums.sh`, `test-native-checksums.sh` | `SHA256SUMS` over the three binaries; its tests |
+| `.github/scripts/release-dry-run.sh` | the release profile without upload or signing, the bundle compared to an allowlist |
 | `pom.xml` (profile `release`) | sources, Javadoc, signing and publishing |
+| `fast-crap-cli/pom.xml` (profile `native`) | the native binary `target/fast-crap` (`fast-crap.exe` on Windows); never part of the release deploy |
