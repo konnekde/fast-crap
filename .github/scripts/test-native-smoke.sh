@@ -20,6 +20,12 @@ stub() {  # stub <name> <command after the jar run>: a script standing in for th
 stub runs-the-jar 'exit $code'
 stub extra-line 'echo "one more line"; exit $code'
 stub exits-three 'exit 3'
+# Differs from the jar only when asked to leave out a path glob, as the jar does on Windows, where java.exe expands the "*".
+printf '#!/usr/bin/env bash\njava -jar "%s" "$@"\ncode=$?\ncase "$*" in *"src/shape*"*) echo "one more line" ;; esac\nexit $code\n' "$jar" > "$stubs/differs-on-globs"
+chmod +x "$stubs/differs-on-globs"
+mkdir "$stubs/windows"
+printf '#!/usr/bin/env bash\nfor last; do :; done\nprintf "%%s\\n" "$last"\n' > "$stubs/windows/cygpath"
+chmod +x "$stubs/windows/cygpath"
 
 run() {  # run <binary> [extra arguments]: output and exit code of the smoke script, temporary files counted
   local tmp; tmp=$(mktemp -d)
@@ -49,6 +55,13 @@ check "one extra stdout line: the FAIL shows the binary's stdout" "$(yes_if cont
 check "one extra stdout line: the FAIL shows the binary's stderr" "$(yes_if contains '^  binary stderr:$')"
 check "one extra stdout line: the FAIL shows the merged output of a row that merges" "$(yes_if contains '^  binary stdout and stderr merged:$')"
 check "one extra stdout line: the shown stdout holds the extra line" "$(yes_if contains '^    | one more line$')"
+
+run "$stubs/differs-on-globs"
+check "a binary that differs on path globs, not on Windows: FAIL left-out" "$(yes_if contains '^FAIL left-out:')"
+
+PATH="$stubs/windows:$PATH" run "$stubs/differs-on-globs"
+check "a binary that differs on path globs, on Windows: left-out is ok without the jar diff" "$(yes_if contains '^ok   left-out$')"
+check "a binary that differs on path globs, on Windows: exit 0" "$(yes_if test "$code" -eq 0)"
 
 run "$stubs/exits-three"
 check "exit code 3: exit 1" "$(yes_if test "$code" -eq 1)"

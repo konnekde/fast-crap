@@ -626,6 +626,8 @@ java -jar fast-crap-cli-<version>-all.jar --coverage-report build/clover.xml --s
   write its glob as `**/gen/**` or absolute. Everything else in a glob is literal and case-sensitive:
   no leading `./`, no normalising, and it never matches a namespace or a row name. An excluded file is
   not read or parsed: no `(not parsed)` row, no warning, no error for a file that exists nowhere.
+  On Windows, `java.exe` may expand an unquoted `*` in `--include` or `--exclude` before fast-crap sees
+  it, so use the native binary for path globs there.
 - A file whose first comment before any code contains `@generated` is left out without any flag, with
   no row and no warning: a licence header or `/* eslint-disable */` may come first and a shebang is
   skipped, but `declare(strict_types=1);` is code, so put the marker above it. HTML comments do not

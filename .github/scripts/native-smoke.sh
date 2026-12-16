@@ -65,6 +65,7 @@ both() {  # both <arguments...>: the jar, then the binary, from this directory; 
   capture bin "$binary" "$@"
   if [ -e cap/jar.files/report.xml ]; then mask_clock cap/jar.files/report.xml; fi
   if [ -e cap/bin.files/report.xml ]; then mask_clock cap/bin.files/report.xml; fi
+  if [ "${skip_jar_diff:-}" = yes ]; then return; fi
   differ "stdout" cap/jar.out cap/bin.out
   differ "stderr" cap/jar.err cap/bin.err
   differ "exit codes" cap/jar.code cap/bin.code
@@ -196,6 +197,9 @@ row_react() {
   expect_json 'src/Menu.tsx'
 }
 row_left_out() {
+  # On Windows the java.exe launcher expands the unquoted "*" of --exclude itself, so the jar leaves out less than the
+  # binary; the row then checks the binary against its pinned expectations only.
+  if command -v cygpath > /dev/null; then skip_jar_diff=yes; fi
   fixture typescript coverage-final.json.template
   { echo '/* @generated */'; cat src/format.ts; } > src/format.ts.new
   mv src/format.ts.new src/format.ts
