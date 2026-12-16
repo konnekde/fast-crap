@@ -5,6 +5,7 @@ import tech.konnek.fastcrap.modules.scoring.internal.*;
 import com.fasterxml.jackson.core.*;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 
 public final class IstanbulFormat implements CoverageReader {
@@ -12,12 +13,12 @@ public final class IstanbulFormat implements CoverageReader {
     private static final JsonFactory FACTORY = new JsonFactory();
 
     @Override
-    public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
+    public Optional<CoverageFiles> read(byte[] report, Path base) throws UnreadableReport {
         try (JsonParser json = FACTORY.createParser(report)) {
             if (!startsObject(json)) {
                 return Optional.empty();
             }
-            final Optional<List<FileCoverage>> files = files(json);
+            final Optional<List<FileCoverage>> files = files(json, base);
             if (files.isPresent() && json.nextToken() != null) {
                 throw new IOException("unexpected content after the top-level object");
             }
@@ -35,12 +36,12 @@ public final class IstanbulFormat implements CoverageReader {
         }
     }
 
-    private static Optional<List<FileCoverage>> files(JsonParser json) throws IOException {
+    private static Optional<List<FileCoverage>> files(JsonParser json, Path base) throws IOException {
         final List<FileCoverage> files = new ArrayList<>();
         final Set<String> seen = new HashSet<>();
         while (json.nextToken() == JsonToken.FIELD_NAME) {
             final String key = unrepeatedKey(json, seen);
-            final Optional<FileCoverage> file = file(json, key);
+            final Optional<FileCoverage> file = file(json, key, base);
             if (file.isEmpty() && files.isEmpty()) {
                 return Optional.empty();
             }
@@ -57,11 +58,11 @@ public final class IstanbulFormat implements CoverageReader {
         return key;
     }
 
-    private static Optional<FileCoverage> file(JsonParser json, String key) throws IOException {
+    private static Optional<FileCoverage> file(JsonParser json, String key, Path base) throws IOException {
         if (json.nextToken() != JsonToken.START_OBJECT) {
             return Optional.empty();
         }
-        final Entry entry = new Entry(key);
+        final Entry entry = new Entry(key, base);
         entry.read(json);
         return entry.coverage();
     }

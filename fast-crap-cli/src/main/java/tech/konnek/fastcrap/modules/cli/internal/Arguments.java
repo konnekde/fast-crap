@@ -56,7 +56,7 @@ record Arguments(ScoringTarget target, ReportFiles files) {
         final ScoringTarget target = reports.isEmpty()
                 ? new ScoringTarget.FromBytecode(new ScoringRequest(classes, execs, threshold, coverage, filter))
                 : new ScoringTarget.FromReports(
-                        new SourceScoringRequest(reports, sources, threshold, coverage, filter));
+                        new SourceScoringRequest(reports, sources, threshold, coverage, filter, workingDirectory()));
         return new Arguments(target, new ReportFiles(workingDirectoryName(), reports.isEmpty() ? classes : reports,
                 Optional.of(html), first(given, JSON).map(Path::of), first(given, XML).map(Path::of)));
     }
@@ -144,8 +144,12 @@ record Arguments(ScoringTarget target, ReportFiles files) {
         }
     }
 
+    private static Path workingDirectory() {
+        return Path.of("").toAbsolutePath();
+    }
+
     private static String workingDirectoryName() {
-        return Objects.toString(Path.of("").toAbsolutePath().getFileName(), "");
+        return Objects.toString(workingDirectory().getFileName(), "");
     }
 
     private static double number(String text) throws InvalidInput {

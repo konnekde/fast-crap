@@ -44,6 +44,8 @@ public final class IstanbulProject {
 
     private CoverageKind kind = CoverageKind.INSTRUCTION;
 
+    private Path base = Path.of("").toAbsolutePath();
+
     private Path current;
 
     private IstanbulProject(Path dir) {
@@ -141,6 +143,11 @@ public final class IstanbulProject {
         current = dir.resolve(path);
         Files.createDirectories(current.getParent());
         Files.write(current, source);
+        return this;
+    }
+
+    public IstanbulProject base(Path directory) {
+        base = directory;
         return this;
     }
 
@@ -287,7 +294,7 @@ public final class IstanbulProject {
     public ScoringResult scoreReportsFiltered(ClassFilter filter, List<Path> sourceRoots, double threshold,
             Path... reports) throws InvalidInput {
         return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
-                threshold, kind, filter));
+                threshold, kind, filter, base));
     }
 
     public ScoringResult scoreReportsWithin(Duration parseBudget, double threshold, Path... reports)
@@ -303,6 +310,6 @@ public final class IstanbulProject {
     private ScoringResult score(SourceScoring scoring, List<Path> sourceRoots, double threshold, Path... reports)
             throws InvalidInput {
         return scoring.score(new SourceScoringRequest(List.of(reports), sourceRoots, threshold, kind,
-                new ClassFilter(List.of(), List.of())));
+                new ClassFilter(List.of(), List.of()), base));
     }
 }

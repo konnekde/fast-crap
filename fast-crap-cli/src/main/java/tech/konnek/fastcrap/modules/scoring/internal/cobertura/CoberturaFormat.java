@@ -25,7 +25,7 @@ public final class CoberturaFormat implements CoverageReader {
     private static final String METHOD = "method";
 
     @Override
-    public Optional<CoverageFiles> read(byte[] bytes) throws UnreadableReport {
+    public Optional<CoverageFiles> read(byte[] bytes, Path base) throws UnreadableReport {
         final byte[] report = withoutByteOrderMark(bytes);
         if (!SecureXml.startsWithAnElement(report)) {
             return Optional.empty();
@@ -33,7 +33,7 @@ public final class CoberturaFormat implements CoverageReader {
         try {
             final XMLStreamReader xml = SecureXml.open(report);
             try {
-                return isCobertura(xml) ? Optional.of(CoverageFiles.ofLines(files(xml))) : Optional.empty();
+                return isCobertura(xml) ? Optional.of(CoverageFiles.ofLines(files(xml, base))) : Optional.empty();
             } finally {
                 xml.close();
             }
@@ -61,8 +61,9 @@ public final class CoberturaFormat implements CoverageReader {
         return false;
     }
 
-    private static List<FileCoverage> files(XMLStreamReader xml) throws XMLStreamException, UnreadableReport {
-        final Collector collector = new Collector();
+    private static List<FileCoverage> files(XMLStreamReader xml, Path base)
+            throws XMLStreamException, UnreadableReport {
+        final Collector collector = new Collector(base);
         while (xml.hasNext()) {
             final int event = xml.next();
             if (event == XMLStreamConstants.START_ELEMENT) {
@@ -76,6 +77,8 @@ public final class CoberturaFormat implements CoverageReader {
 
     private static final class Collector {
 
+        private final Path base;
+
         private final List<String> sources = new ArrayList<>();
 
         private final Map<Path, Collected> byFile = new LinkedHashMap<>();
@@ -85,6 +88,10 @@ public final class CoberturaFormat implements CoverageReader {
         private boolean inMethod;
 
         private boolean callRead;
+
+        Collector(Path base) {
+            this.base = base;
+        }
 
         void started(XMLStreamReader xml) throws XMLStreamException, UnreadableReport {
             switch (xml.getLocalName()) {
@@ -141,7 +148,7 @@ public final class CoberturaFormat implements CoverageReader {
 
         private Path located(String filename) {
             final List<Path> candidates = (sources.isEmpty() ? List.of("") : sources).stream()
-                    .map(source -> Path.of(source).resolve(filename).toAbsolutePath().normalize()).toList();
+                    .map(source -> base.resolve(source).resolve(filename).normalize()).toList();
             return candidates.stream().filter(Files::exists).findFirst().orElse(candidates.get(0));
         }
     }

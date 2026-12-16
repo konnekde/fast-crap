@@ -492,6 +492,15 @@ class IstanbulReportTest {
     }
 
     @Test
+    void a_relative_path_is_resolved_against_the_base_directory(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.at(dir).base(dir)
+                .file("src/one.js", IstanbulProject.THIN_SOURCE)
+                .istanbulNamed("src/one.js", IstanbulProject.THIN_COVERAGE.toArray(IstanbulProject.Hit[]::new));
+
+        assertEquals(1.0, ScoreRows.row(project.score(30.0), "src/one.js#one").coverage());
+    }
+
+    @Test
     void a_vue_file_named_in_the_report_is_skipped_with_a_warning(@TempDir Path dir) throws Exception {
         final ScoringResult result = IstanbulProject.at(dir).file("src/App.vue", "<template/>\n")
                 .istanbul(IstanbulProject.stmt(1, 1, 1)).file("src/one.js", IstanbulProject.THIN_SOURCE)

@@ -15,14 +15,14 @@ public final class CloverFormat implements CoverageReader {
             + "count more than %d branches";
 
     @Override
-    public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
+    public Optional<CoverageFiles> read(byte[] report, Path base) throws UnreadableReport {
         if (!SecureXml.startsWithAnElement(report)) {
             return Optional.empty();
         }
         try {
             final XMLStreamReader xml = SecureXml.open(report);
             try {
-                return isClover(xml) ? Optional.of(CoverageFiles.ofStatements(files(xml))) : Optional.empty();
+                return isClover(xml) ? Optional.of(CoverageFiles.ofStatements(files(xml, base))) : Optional.empty();
             } finally {
                 xml.close();
             }
@@ -44,13 +44,14 @@ public final class CloverFormat implements CoverageReader {
         return false;
     }
 
-    private static List<FileCoverage> files(XMLStreamReader xml) throws XMLStreamException, UnreadableReport {
+    private static List<FileCoverage> files(XMLStreamReader xml, Path base)
+            throws XMLStreamException, UnreadableReport {
         final Map<Path, Collected> byFile = new LinkedHashMap<>();
         Collected current = null;
         while (xml.hasNext()) {
             final int event = xml.next();
             if (event == XMLStreamConstants.START_ELEMENT) {
-                current = started(xml, byFile, current);
+                current = started(xml, byFile, current, base);
             } else if (event == XMLStreamConstants.END_ELEMENT && FILE.equals(xml.getLocalName())) {
                 current = null;
             }
@@ -58,10 +59,10 @@ public final class CloverFormat implements CoverageReader {
         return byFile.entrySet().stream().map(entry -> entry.getValue().coverage(entry.getKey())).toList();
     }
 
-    private static Collected started(XMLStreamReader xml, Map<Path, Collected> byFile, Collected current)
+    private static Collected started(XMLStreamReader xml, Map<Path, Collected> byFile, Collected current, Path base)
             throws UnreadableReport {
         return switch (xml.getLocalName()) {
-            case FILE -> byFile.computeIfAbsent(named(xml), name -> new Collected());
+            case FILE -> byFile.computeIfAbsent(named(xml, base), name -> new Collected());
             case "line" -> {
                 current.add(xml);
                 yield current;
@@ -70,13 +71,13 @@ public final class CloverFormat implements CoverageReader {
         };
     }
 
-    private static Path named(XMLStreamReader xml) throws UnreadableReport {
+    private static Path named(XMLStreamReader xml, Path base) throws UnreadableReport {
         final String path = xml.getAttributeValue(null, "path");
         final String name = path == null ? xml.getAttributeValue(null, "name") : path;
         if (name == null) {
             throw new UnreadableReport("a file element has no name");
         }
-        return Path.of(name).toAbsolutePath().normalize();
+        return base.resolve(name).normalize();
     }
 
     private static final class Collected {

@@ -1,5 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
+import java.nio.file.Path;
 import java.util.*;
 
 /** Reads a report with the first format that recognises it. */
@@ -12,9 +13,9 @@ public final class CoverageReaders implements CoverageReader {
     }
 
     @Override
-    public Optional<CoverageFiles> read(byte[] report) throws UnreadableReport {
+    public Optional<CoverageFiles> read(byte[] report, Path base) throws UnreadableReport {
         for (CoverageReader format : formats) {
-            final Optional<CoverageFiles> files = format.read(report);
+            final Optional<CoverageFiles> files = format.read(report, base);
             if (files.isPresent()) {
                 return files;
             }

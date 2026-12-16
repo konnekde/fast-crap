@@ -4,11 +4,12 @@ import java.nio.file.Path;
 import java.util.List;
 
 public record SourceScoringRequest(List<Path> coverageReports, List<Path> sourceRoots, double threshold,
-                                   CoverageKind coverage, ClassFilter filter) {
+                                   CoverageKind coverage, ClassFilter filter, Path base) {
 
     public SourceScoringRequest {
         coverageReports = List.copyOf(coverageReports);
         sourceRoots = List.copyOf(sourceRoots);
+        base = base.toAbsolutePath().normalize();
         if (coverageReports.isEmpty()) {
             throw new IllegalArgumentException("at least one coverage report is required");
         }

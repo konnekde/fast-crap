@@ -13,8 +13,11 @@ class SourceScoringRequestTest {
 
     private static final ClassFilter NO_FILTER = new ClassFilter(List.of(), List.of());
 
+    private static final Path BASE = Path.of("").toAbsolutePath();
+
     private static SourceScoringRequest requestWith(List<Path> coverageReports, double threshold) {
-        return new SourceScoringRequest(coverageReports, List.of(), threshold, CoverageKind.INSTRUCTION, NO_FILTER);
+        return new SourceScoringRequest(coverageReports, List.of(), threshold, CoverageKind.INSTRUCTION, NO_FILTER,
+                BASE);
     }
 
     @Test
@@ -34,11 +37,19 @@ class SourceScoringRequestTest {
     }
 
     @Test
+    void the_base_directory_is_made_absolute_and_normalized() {
+        final SourceScoringRequest request = new SourceScoringRequest(List.of(Path.of("clover.xml")), List.of(), 30.0,
+                CoverageKind.INSTRUCTION, NO_FILTER, Path.of("a/../b"));
+
+        assertEquals(Path.of("b").toAbsolutePath(), request.base());
+    }
+
+    @Test
     void the_request_keeps_its_own_copy_of_the_lists() {
         final List<Path> reports = new ArrayList<>(List.of(Path.of("clover.xml")));
         final List<Path> roots = new ArrayList<>(List.of(Path.of("src")));
         final SourceScoringRequest request =
-                new SourceScoringRequest(reports, roots, 30.0, CoverageKind.INSTRUCTION, NO_FILTER);
+                new SourceScoringRequest(reports, roots, 30.0, CoverageKind.INSTRUCTION, NO_FILTER, BASE);
 
         reports.clear();
         roots.clear();

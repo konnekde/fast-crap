@@ -84,6 +84,7 @@
           <pomExcludes>
             <pomExclude>parent/pom.xml</pomExclude>
           </pomExcludes>
+          <preBuildHookScript>setup</preBuildHookScript>
           <postBuildHookScript>verify</postBuildHookScript>
           <mavenOpts>${jacocoIntegrationAgent}</mavenOpts>
           <scriptVariables>

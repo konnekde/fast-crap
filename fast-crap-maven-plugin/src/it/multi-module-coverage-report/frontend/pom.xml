@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.example.it</groupId>
+    <artifactId>multi-module-coverage-report</artifactId>
+    <version>1.0</version>
+  </parent>
+
+  <artifactId>frontend</artifactId>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>tech.konnek.fast-crap</groupId>
+        <artifactId>fast-crap-maven-plugin</artifactId>
+        <configuration>
+          <threshold>5</threshold>
+          <coverageReports>
+            <coverageReport>coverage/coverage-final.json</coverageReport>
+          </coverageReports>
+          <sources>
+            <source>.</source>
+          </sources>
+          <excludes>
+            <exclude>src/format.js</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

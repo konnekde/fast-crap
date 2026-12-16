@@ -191,10 +191,12 @@ Parameters (user properties in brackets):
 | `threshold` (`fastcrap.threshold`) | none, required, above 0 |
 | `classesDirectories` | `${project.build.outputDirectory}` |
 | `execFiles` | `${project.build.directory}/jacoco.exec` |
+| `coverageReports` | none; Clover XML, Cobertura XML or Istanbul `coverage-final.json` files to score instead of `classesDirectories` and `execFiles` (see [PHP, JavaScript and TypeScript in a Maven build](#php-javascript-and-typescript-in-a-maven-build)) |
+| `sources` | none; where the sources are when a report names paths that do not exist here; only with `coverageReports` |
 | `missingCoverage` (`fastcrap.missingCoverage`) | `uncovered`: no coverage file means every method counts as untested; `skip`: warn and skip the module (case ignored) |
 | `htmlReport` | `${project.build.directory}/reports/fast-crap/index.html` |
 | `jsonReport`, `xmlReport` | not written unless set |
-| `includes`, `excludes` | all classes / none |
+| `includes`, `excludes` | all classes / none; classes or files: with `coverageReports` a glob matches the file path relative to the module's base directory |
 | `coverage` (`fastcrap.coverage`) | `instruction`; or `line`, `branch` (case ignored) |
 
 A module with `pom` packaging is skipped silently; a module whose class directories hold no
@@ -202,6 +204,62 @@ A module with `pom` packaging is skipped silently; a module whose class director
 directory that does not exist is skipped the same way; a configured one that does not exist fails
 the build with `fast-crap: no class files at <path>`. When several `execFiles` are listed and only
 some exist, the build fails with `fast-crap: no coverage file at <path>` for the absent one.
+
+### PHP, JavaScript and TypeScript in a Maven build
+
+A build that also runs the frontend's tests (for example through `frontend-maven-plugin`) gates the
+frontend in a second execution, with its own threshold and its own HTML page, so that
+`BUILD FAILURE` names the target that failed:
+
+```xml
+<plugin>
+  <groupId>tech.konnek.fast-crap</groupId>
+  <artifactId>fast-crap-maven-plugin</artifactId>
+  <version>1.0.1</version>
+  <executions>
+    <execution>
+      <id>java</id>
+      <goals><goal>check</goal></goals>
+      <configuration><threshold>30</threshold></configuration>
+    </execution>
+    <execution>
+      <id>frontend</id>
+      <goals><goal>check</goal></goals>
+      <configuration>
+        <threshold>20</threshold>
+        <coverageReports><coverageReport>frontend/coverage/coverage-final.json</coverageReport></coverageReports>
+        <htmlReport>${project.build.directory}/reports/fast-crap-frontend/index.html</htmlReport>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+- An execution with `coverageReports` scores those reports and nothing else; it takes `threshold`,
+  `coverage`, `includes`, `excludes`, `sources`, `missingCoverage` and the report files as above. The
+  command-line flags it corresponds to are in [PHP, JavaScript and
+  TypeScript](#php-javascript-and-typescript), and its messages name the parameters instead
+  (`sources`, `excludes`).
+- `coverageReports` with `classesDirectories` or `execFiles` in one execution fails the build:
+  `fast-crap: give either classesDirectories/execFiles or coverageReports in one execution; add one
+  execution per target, each with its own threshold`. `sources` without `coverageReports` fails with
+  `fast-crap: sources goes with coverageReports`, a `sources` entry that is not a directory with
+  `fast-crap: sources <path> is not a directory`, and an empty element in `includes`, `excludes`,
+  `sources`, `coverageReports`, `classesDirectories` or `execFiles` with `fast-crap: <parameter> has an empty entry`.
+- A report that does not exist fails the build (`fast-crap: coverage report <path> does not exist`),
+  whatever `missingCoverage` says, unless every report is absent and `missingCoverage` is `skip`:
+  then the execution logs `fast-crap: no coverage report at <paths>; execution skipped` and does
+  nothing.
+- Paths in the log, the reports and the globs are relative to the module's base directory, so a
+  build started in the parent directory and one started in the module show and match the same
+  `src/cart.js`. A relative `sources` entry or path in a report is read from the base directory.
+- A module with `pom` packaging is scored when it names `coverageReports`; without them it is
+  skipped as before.
+- Warnings (a file that does not parse, a Cobertura report counted by lines) are logged before the
+  summary, one per line.
+- `report` writes its page to a fixed place (`target/reports/fast-crap/index.html`), so a module can
+  run one `report` execution. Gate the second target with `check` and its own `htmlReport`, as in the
+  example.
 
 ### Report only
 

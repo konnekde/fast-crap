@@ -24,6 +24,12 @@ public class CheckMojo extends AbstractMojo {
     @Parameter
     private List<File> execFiles;
 
+    @Parameter
+    private List<File> coverageReports;
+
+    @Parameter
+    private List<File> sources;
+
     @Parameter(property = "fastcrap.missingCoverage", defaultValue = "uncovered")
     private String missingCoverage;
 
@@ -51,8 +57,10 @@ public class CheckMojo extends AbstractMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         final PluginSettings settings = new PluginSettings(project, threshold, classesDirectories, execFiles,
-                missingCoverage, coverage, htmlReport, jsonReport, xmlReport, includes, excludes);
-        final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(), getLog());
+                coverageReports, sources, missingCoverage, coverage, htmlReport, jsonReport, xmlReport, includes,
+                excludes);
+        final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(),
+                ScoringFactory.sourceScoring(), getLog());
         if (scored.isEmpty()) {
             return;
         }

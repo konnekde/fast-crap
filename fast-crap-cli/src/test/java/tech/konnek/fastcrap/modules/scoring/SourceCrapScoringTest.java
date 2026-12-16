@@ -743,6 +743,16 @@ class SourceCrapScoringTest {
     }
 
     @Test
+    void a_relative_root_is_resolved_against_the_base_directory(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).base(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cloverNamed(NAMED + "/src/A.php", method(4, "run", 1), stmt(4, 1));
+
+        final ScoringResult result = project.scoreReportsFrom(List.of(Path.of(".")), 30.0, project.writeReport());
+
+        assertEquals(1.0, ScoreRows.row(result, "App\\A::run").coverage());
+    }
+
+    @Test
     void a_root_reached_through_a_symlink_keeps_its_path(@TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.at(dir).file("real/src/A.php", phpClassWith("run"))
                 .cloverNamed(NAMED + "/src/A.php", stmt(4, 1));
@@ -1217,5 +1227,25 @@ class SourceCrapScoringTest {
 
     private static String skipped(String path) {
         return "fast-crap: skipped " + path + " -- not a PHP, JavaScript or TypeScript file";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("filtersOnTheRelativePath")
+    void a_row_is_named_and_filtered_relative_to_the_base_directory(String label, List<String> includes,
+            @TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).base(dir)
+                .file("src/A.php", "<?php\n$f = function () { return 1; };\n").clover();
+
+        final ScoringResult result = project.scoreReportsFiltered(new ClassFilter(includes, List.of()), 30.0,
+                project.writeReport());
+
+        assertEquals(List.of("src/A.php$closure@2"),
+                result.scores().stream().map(score -> score.id().displayName()).toList());
+    }
+
+    static Stream<Arguments> filtersOnTheRelativePath() {
+        return Stream.of(
+                Arguments.of("no filter", List.of()),
+                Arguments.of("a glob on the path relative to the base", List.of("src/**")));
     }
 }

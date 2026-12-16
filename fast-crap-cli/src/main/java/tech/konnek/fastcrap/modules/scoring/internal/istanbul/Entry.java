@@ -26,6 +26,8 @@ final class Entry {
     private static final Set<String> READ = Set.of(PATH, STATEMENT_MAP, "s", FN_MAP, "f", Branches.MAP,
             Branches.COUNTS);
 
+    private final Path base;
+
     private String path;
 
     private Map<String, Span> statementMap;
@@ -38,8 +40,9 @@ final class Entry {
 
     private final Branches branches = new Branches();
 
-    Entry(String key) {
+    Entry(String key, Path base) {
         path = key;
+        this.base = base;
     }
 
     void read(JsonParser json) throws IOException {
@@ -83,7 +86,7 @@ final class Entry {
 
     private Path location() throws IOException {
         try {
-            return Path.of(path).toAbsolutePath().normalize();
+            return base.resolve(path).normalize();
         } catch (InvalidPathException e) {
             throw new IOException(e.getMessage(), e);
         }

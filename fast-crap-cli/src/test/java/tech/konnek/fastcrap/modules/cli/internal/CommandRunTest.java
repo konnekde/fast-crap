@@ -154,6 +154,14 @@ class CommandRunTest {
                 scoring.requests().stream().map(SourceScoringRequest::sourceRoots).toList());
     }
 
+    @Test
+    void the_working_directory_reaches_the_source_scoring_as_the_base() {
+        run(sources, "--coverage-report", "r.xml", "--threshold", "30");
+
+        assertEquals(List.of(Path.of("").toAbsolutePath()),
+                sources.requests().stream().map(SourceScoringRequest::base).toList());
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"src", "src2"})
     void a_sources_directory_with_classes_and_exec_is_refused_before_it_is_looked_at(String value) {

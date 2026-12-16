@@ -9,15 +9,17 @@ import java.util.stream.*;
 /** Finds where a source file a report names is on this machine: as named, else under a --sources root. */
 final class SourcePaths {
 
+    private final Path base;
+
     private final List<Path> roots;
 
-    SourcePaths(List<Path> roots) {
+    SourcePaths(Path base, List<Path> roots) {
+        this.base = base;
         this.roots = List.copyOf(roots);
     }
 
-    static String shown(Path file) {
-        final Path working = Path.of("").toAbsolutePath().normalize();
-        final Path shown = file.startsWith(working) ? working.relativize(file) : file;
+    String shown(Path file) {
+        final Path shown = file.startsWith(base) ? base.relativize(file) : file;
         return shown.toString().replace('\\', '/');
     }
 
@@ -26,7 +28,7 @@ final class SourcePaths {
             return Optional.of(named);
         }
         final int names = named.getNameCount();
-        return roots.stream().map(root -> root.toAbsolutePath().normalize())
+        return roots.stream().map(root -> base.resolve(root).normalize())
                 .flatMap(root -> IntStream.range(0, names)
                         .mapToObj(dropped -> root.resolve(named.subpath(dropped, names))))
                 .filter(Files::isRegularFile)

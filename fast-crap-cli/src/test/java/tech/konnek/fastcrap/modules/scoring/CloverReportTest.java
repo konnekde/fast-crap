@@ -315,6 +315,14 @@ class CloverReportTest {
     }
 
     @Test
+    void a_relative_source_path_is_resolved_against_the_base_directory(@TempDir Path dir) throws Exception {
+        final PhpProject project = PhpProject.at(dir).base(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cloverNamed("src/A.php", PhpProject.THIN_CLOVER.toArray(String[]::new));
+
+        assertEquals(1.0, ScoreRows.row(project.score(30.0), RUN).coverage());
+    }
+
+    @Test
     void a_source_outside_the_working_directory_is_named_by_its_absolute_path(@TempDir Path dir) throws Exception {
         final ScoringResult result = PhpProject.at(dir).file("src/A.php", "<?php\n$f = function () { return 1; };\n")
                 .clover().score(30.0);

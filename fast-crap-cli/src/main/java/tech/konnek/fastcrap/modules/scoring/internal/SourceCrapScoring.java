@@ -30,10 +30,11 @@ public final class SourceCrapScoring implements SourceScoring {
     @Override
     public ScoringResult score(SourceScoringRequest request) throws InvalidInput {
         final List<String> warnings = new ArrayList<>();
-        final CoverageSet set = read(request, new SourcePaths(request.sourceRoots()), warnings);
+        final SourcePaths paths = new SourcePaths(request.base(), request.sourceRoots());
+        final CoverageSet set = read(request, paths, warnings);
         final List<MethodScore> scores = new ArrayList<>();
         for (FileCoverage file : set.files()) {
-            scores.addAll(scores(file, request.threshold(), request.coverage(), warnings));
+            scores.addAll(scores(file, paths, request.threshold(), request.coverage(), warnings));
         }
         if (scores.isEmpty()) {
             throw new InvalidInput("fast-crap: no functions to score in " + request.coverageReports().stream()
@@ -46,7 +47,7 @@ public final class SourceCrapScoring implements SourceScoring {
             throws InvalidInput {
         final CoverageSet set = new CoverageSet();
         for (Path report : request.coverageReports()) {
-            final CoverageFiles read = files(report);
+            final CoverageFiles read = files(report, request.base());
             warn(read, request.coverage(), report, warnings);
             set.add(resolved(read.files(), paths, request.filter(), report));
         }
@@ -81,7 +82,7 @@ public final class SourceCrapScoring implements SourceScoring {
         final boolean read = lister.reads(file.file().toString());
         final Optional<Path> found = found(read, file.file(), paths);
         final Path where = found.orElse(file.file());
-        if (!ClassPatterns.acceptsPath(filter, SourcePaths.shown(where))) {
+        if (!ClassPatterns.acceptsPath(filter, paths.shown(where))) {
             return Optional.empty();
         }
         if (read && found.isEmpty()) {
@@ -94,13 +95,13 @@ public final class SourceCrapScoring implements SourceScoring {
         return read ? paths.find(named) : Optional.empty();
     }
 
-    private CoverageFiles files(Path report) throws InvalidInput {
+    private CoverageFiles files(Path report, Path base) throws InvalidInput {
         final byte[] bytes = bytes(report);
         if (new String(bytes, StandardCharsets.ISO_8859_1).isBlank()) {
             throw new InvalidInput("fast-crap: %s is empty; run the tests again".formatted(report));
         }
         try {
-            return coverage.read(bytes).orElseThrow(() -> new InvalidInput(("fast-crap: %s is not a Clover XML, "
+            return coverage.read(bytes, base).orElseThrow(() -> new InvalidInput(("fast-crap: %s is not a Clover XML, "
                     + "Cobertura XML or Istanbul JSON coverage report").formatted(report)));
         } catch (UnreadableReport e) {
             throw cannotRead(report, e.getMessage());
@@ -119,9 +120,9 @@ public final class SourceCrapScoring implements SourceScoring {
         return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(report, cause));
     }
 
-    private List<MethodScore> scores(FileCoverage file, double threshold, CoverageKind kind,
+    private List<MethodScore> scores(FileCoverage file, SourcePaths paths, double threshold, CoverageKind kind,
             List<String> warnings) throws InvalidInput {
-        final String shown = SourcePaths.shown(file.file());
+        final String shown = paths.shown(file.file());
         if (!lister.reads(shown)) {
             warnings.add("fast-crap: skipped %s -- not a PHP, JavaScript or TypeScript file".formatted(shown));
             return List.of();

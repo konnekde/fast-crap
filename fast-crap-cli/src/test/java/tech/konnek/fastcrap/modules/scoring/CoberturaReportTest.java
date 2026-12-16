@@ -204,6 +204,17 @@ class CoberturaReportTest {
     }
 
     @Test
+    void a_relative_filename_without_sources_is_resolved_against_the_base_directory(@TempDir Path dir)
+            throws Exception {
+        final PhpProject project = PhpProject.at(dir).base(dir).file("src/A.php", PhpProject.THIN_SOURCE)
+                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)));
+
+        final ScoringResult result = project.scoreReports(30.0, project.writeCobertura(""));
+
+        assertEquals(1.0, ScoreRows.row(result, RUN).coverage());
+    }
+
+    @Test
     void two_spellings_of_one_path_are_one_file(@TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE).cobertura(
                 coberturaClass("../src/A.php", "", hit(4, 1)),

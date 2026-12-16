@@ -23,6 +23,12 @@ public class ReportMojo extends AbstractMavenReport {
     @Parameter
     private List<File> execFiles;
 
+    @Parameter
+    private List<File> coverageReports;
+
+    @Parameter
+    private List<File> sources;
+
     @Parameter(property = "fastcrap.missingCoverage", defaultValue = "uncovered")
     private String missingCoverage;
 
@@ -74,7 +80,8 @@ public class ReportMojo extends AbstractMavenReport {
     protected void executeReport(Locale locale) throws MavenReportException {
         final PluginSettings settings = settings();
         try {
-            final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(), getLog());
+            final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(),
+                    ScoringFactory.sourceScoring(), getLog());
             if (scored.isEmpty()) {
                 return;
             }
@@ -87,7 +94,7 @@ public class ReportMojo extends AbstractMavenReport {
 
     private PluginSettings settings() {
         final File html = new File(getReportOutputDirectory(), getOutputName() + ".html");
-        return new PluginSettings(project, threshold, classesDirectories, execFiles, missingCoverage, coverage,
-                html, jsonReport, xmlReport, includes, excludes);
+        return new PluginSettings(project, threshold, classesDirectories, execFiles, coverageReports, sources,
+                missingCoverage, coverage, html, jsonReport, xmlReport, includes, excludes);
     }
 }
