@@ -2,6 +2,7 @@ package tech.konnek.fastcrap.modules.reports.internal;
 
 import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.scoring.*;
+import tech.konnek.fastcrap.utils.PathText;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -35,7 +36,7 @@ public final class ConsoleSummary {
                     .forEach(lines::add);
             lines.add("");
         }
-        files.html().ifPresent(file -> lines.add(format("HTML report: %s", file)));
+        files.html().ifPresent(file -> lines.add(format("HTML report: %s", PathText.slashed(file))));
         lines.add(ending(summary, mode));
         return lines;
     }

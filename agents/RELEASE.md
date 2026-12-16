@@ -27,7 +27,7 @@
 
 ### 1b. Every push and pull request builds the native binary
 
-- `ci.yml`, job **native**, a matrix of `ubuntu-latest` (linux-x64), `macos-14` (macos-arm64) and
+- `ci.yml`, job **native**, a matrix of `ubuntu-latest` (linux-x64), `macos-15` (macos-arm64) and
   `windows-latest` (windows-x64), each on GraalVM Community 25.3.4.1 (JDK 25.0.4.1). A step downloads the archive from the
   `graal-25.3.4.1` release of `graalvm/graalvm-ce-builds` and checks it against a SHA-256 pinned in the matrix,
   then `actions/setup-java` (`distribution: jdkfile`, pinned by commit SHA) installs it; `setup-graalvm` cannot
@@ -37,6 +37,9 @@
   reports and exit with the same code. The Linux leg runs the tests (they write `target/jacoco.exec`, which
   the self-score row reads) and also runs the binary in pinned `php` and `node` images that have no Java
   (`native-no-java.sh`); the macOS and Windows legs build with `-DskipTests`, the **check** job runs the suite.
+- The macOS leg uploads its binary as the artifact `macos-test-binary` (not `native-*`, which the release job
+  downloads); the job **native-newest-macos** on `macos-26` downloads it, builds the jar and runs `native-smoke.sh`,
+  so the binary built on `macos-15` is proven on the newest macOS. The release job does not wait for it.
 - Linux binaries need glibc; Alpine (musl) is not supported.
 - The macOS binary ships unsigned; the README names `xattr -d com.apple.quarantine <file>` for a browser download.
 

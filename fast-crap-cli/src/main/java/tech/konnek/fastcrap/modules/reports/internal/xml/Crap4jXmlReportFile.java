@@ -3,6 +3,7 @@ package tech.konnek.fastcrap.modules.reports.internal.xml;
 import tech.konnek.fastcrap.modules.reports.ReportFiles;
 import tech.konnek.fastcrap.modules.reports.internal.ReportFile;
 import tech.konnek.fastcrap.modules.scoring.*;
+import tech.konnek.fastcrap.utils.PathText;
 
 import java.io.*;
 import java.math.BigDecimal;
@@ -54,7 +55,7 @@ public final class Crap4jXmlReportFile implements ReportFile {
         xml.leaf("timestamp", TIMESTAMP.format(LocalDateTime.now(clock)));
         xml.open("classDirectories");
         for (final Path location : files.classLocations()) {
-            xml.leaf("classDirectory", location.toString());
+            xml.leaf("classDirectory", PathText.slashed(location));
         }
         xml.close();
         stats(xml, result);

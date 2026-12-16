@@ -1,5 +1,7 @@
 package tech.konnek.fastcrap.modules.reports;
 
+import tech.konnek.fastcrap.utils.PathText;
+
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -9,6 +11,6 @@ public final class ReportNotWritten extends IOException {
     private static final long serialVersionUID = 1L;
 
     public ReportNotWritten(Path file, IOException cause) {
-        super("fast-crap: cannot write %s (%s)".formatted(file, cause), cause);
+        super("fast-crap: cannot write %s (%s)".formatted(PathText.slashed(file), cause), cause);
     }
 }

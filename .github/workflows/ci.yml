@@ -132,7 +132,7 @@ jobs:
             graalvm-sha256: b2bc38d0c4141426eb44d0eefa3cc172c96faf92727d703b61541699128b6fc7
             sha256-cmd: sha256sum
             native-image: native-image
-          - os: macos-14
+          - os: macos-15
             binary: fast-crap
             maven-args: -DskipTests
             smoke-extra: ''
@@ -215,6 +215,15 @@ jobs:
           SMOKE_EXTRA: ${{ matrix.smoke-extra }}
         run: .github/scripts/native-smoke.sh "fast-crap-cli/target/$BINARY" fast-crap-cli/target/fast-crap-cli-*-all.jar $SMOKE_EXTRA
 
+      # The macOS binary of every run, for the native-newest-macos job. Not named native-*: the release job
+      # downloads that pattern and expects the three release binaries only.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'macOS'
+        with:
+          name: macos-test-binary
+          path: fast-crap-cli/target/${{ matrix.binary }}
+          if-no-files-found: error
+
       - name: Run in images without Java
         if: runner.os == 'Linux'
         run: |
@@ -239,6 +248,41 @@ jobs:
           name: native-${{ steps.asset.outputs.name }}
           path: dist/${{ steps.asset.outputs.name }}
           if-no-files-found: error
+
+  # The binary the macos-15 leg built, run unchanged on the newest macOS image (the exact label, not macos-latest),
+  # against the jar built here. Not a needs of release: a newer macOS than the one the binary is built on must
+  # not hold a release back.
+  native-newest-macos:
+    name: native (macos-26)
+    needs: native
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+          cache: maven
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-test-binary
+          path: downloaded
+
+      # An artifact does not keep the executable bit.
+      - name: Make the binary executable
+        run: chmod +x downloaded/fast-crap
+
+      - name: Build the jar
+        run: mvn -B -ntp -pl fast-crap-cli package -DskipTests
+
+      - name: Smoke-test the binary against the jar
+        run: .github/scripts/native-smoke.sh downloaded/fast-crap fast-crap-cli/target/fast-crap-cli-*-all.jar
 
   # Every push to main that passes the checks and carries a feat, fix, perf, revert or breaking
   # commit is released: published to Maven Central, committed, tagged, and given a GitHub release.

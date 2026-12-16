@@ -1,6 +1,7 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
 import tech.konnek.fastcrap.modules.scoring.*;
+import tech.konnek.fastcrap.utils.PathText;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +39,7 @@ public final class SourceCrapScoring implements SourceScoring {
         }
         if (scores.isEmpty()) {
             throw new InvalidInput("fast-crap: no functions to score in " + request.coverageReports().stream()
-                    .map(Path::toString).collect(Collectors.joining(", ")), warnings);
+                    .map(PathText::slashed).collect(Collectors.joining(", ")), warnings);
         }
         return Ranking.result(scores, request.threshold(), request.coverage(), warnings);
     }
@@ -64,7 +65,7 @@ public final class SourceCrapScoring implements SourceScoring {
 
     private static void addIf(boolean warned, String text, Path report, List<String> warnings) {
         if (warned) {
-            warnings.add(text.formatted(report));
+            warnings.add(text.formatted(PathText.slashed(report)));
         }
     }
 
@@ -98,11 +99,11 @@ public final class SourceCrapScoring implements SourceScoring {
     private CoverageFiles files(Path report, Path base) throws InvalidInput {
         final byte[] bytes = bytes(report);
         if (new String(bytes, StandardCharsets.ISO_8859_1).isBlank()) {
-            throw new InvalidInput("fast-crap: %s is empty; run the tests again".formatted(report));
+            throw new InvalidInput("fast-crap: %s is empty; run the tests again".formatted(PathText.slashed(report)));
         }
         try {
             return coverage.read(bytes, base).orElseThrow(() -> new InvalidInput(("fast-crap: %s is not a Clover XML, "
-                    + "Cobertura XML or Istanbul JSON coverage report").formatted(report)));
+                    + "Cobertura XML or Istanbul JSON coverage report").formatted(PathText.slashed(report))));
         } catch (UnreadableReport e) {
             throw cannotRead(report, e.getMessage());
         }
@@ -117,7 +118,7 @@ public final class SourceCrapScoring implements SourceScoring {
     }
 
     private static InvalidInput cannotRead(Path report, String cause) {
-        return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(report, cause));
+        return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(PathText.slashed(report), cause));
     }
 
     private List<MethodScore> scores(FileCoverage file, SourcePaths paths, double threshold, CoverageKind kind,

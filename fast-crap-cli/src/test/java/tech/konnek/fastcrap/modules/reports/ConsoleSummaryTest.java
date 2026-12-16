@@ -113,6 +113,16 @@ class ConsoleSummaryTest {
     }
 
     @Test
+    void the_html_file_is_named_with_slashes() {
+        final ReportFiles windows = new ReportFiles("shop", List.of(),
+                Optional.of(Path.of("target\\reports\\fast-crap\\index.html")), Optional.empty(),
+                Optional.empty());
+
+        assertEquals("HTML report: target/reports/fast-crap/index.html",
+                released.consoleLines(FixedResult.MOCK_UP, windows, RunMode.GATE).get(8));
+    }
+
+    @Test
     void the_header_names_the_coverage_kind() {
         assertEquals("fast-crap 1.0.0 -- coverage: branch, threshold: 30.0", released
                 .consoleLines(FixedResult.withCoverage(CoverageKind.BRANCH), NO_FILES, RunMode.GATE).get(0));

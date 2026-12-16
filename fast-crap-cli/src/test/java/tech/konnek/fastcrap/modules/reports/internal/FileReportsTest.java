@@ -104,6 +104,18 @@ class FileReportsTest {
         assertTrue(thrown.getMessage().startsWith("fast-crap: cannot write " + file + " ("), thrown.getMessage());
     }
 
+    @Test
+    void a_file_that_cannot_be_written_is_named_with_slashes(@TempDir Path dir) throws IOException {
+        final Path blocker = Files.writeString(dir.resolve("blocker"), "a file, not a directory");
+        final Path file = blocker.resolve("reports\\index.html");
+
+        final ReportNotWritten thrown =
+                assertThrows(ReportNotWritten.class, () -> reports.write(FixedResult.MOCK_UP, htmlAt(file)));
+
+        assertTrue(thrown.getMessage().startsWith("fast-crap: cannot write %s/reports/index.html (".formatted(blocker)),
+                thrown.getMessage());
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "a control character|1", "a lone high surrogate|55296", "a lone low surrogate|56320",

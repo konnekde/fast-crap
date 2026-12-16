@@ -265,6 +265,14 @@ row_java() {
   expect_out 'OK: no method above the threshold 6.0'
 }
 
+shown_bytes=3000
+show_stream() {  # show_stream <file> <label>: what the binary printed, trimmed, so a failing row shows what happened
+  [ -e "$1" ] || return 0
+  echo "  binary $2:"
+  tr -d '\r' < "$1" | head -c "$shown_bytes" | sed 's/^/    | /'
+  if [ "$(wc -c < "$1")" -gt "$shown_bytes" ]; then echo "    | ... (trimmed to $shown_bytes bytes)"; fi
+}
+
 run_row() {  # run_row <name>: the row in a fresh directory
   local name=$1 dir
   dir=$(mktemp -d "$work/row.XXXXXX")
@@ -274,6 +282,9 @@ run_row() {  # run_row <name>: the row in a fresh directory
   if [ -s "$problems" ]; then
     echo "FAIL $name:"
     sed 's/^/  /' "$problems"
+    show_stream "$dir/cap/bin.out" stdout
+    show_stream "$dir/cap/bin.err" stderr
+    show_stream "$dir/cap/bin.mixed" "stdout and stderr merged"
     failures=$((failures + 1))
   else
     echo "ok   $name"

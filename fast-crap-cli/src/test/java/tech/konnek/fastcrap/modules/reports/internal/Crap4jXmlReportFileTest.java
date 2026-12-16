@@ -84,6 +84,19 @@ class Crap4jXmlReportFileTest {
                 elementPaths(Files.readString(file, StandardCharsets.UTF_8)));
     }
 
+    @Test
+    void a_class_location_is_written_with_slashes(@TempDir Path dir) throws Exception {
+        final Path file = dir.resolve("report.xml");
+        final ReportFiles files = new ReportFiles("shop", List.of(Path.of("build\\clover.xml")),
+                Optional.empty(), Optional.empty(), Optional.of(file));
+
+        reports.write(MOCK_UP_WITH_IDS, files);
+
+        final Element location = (Element) DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(file.toFile()).getElementsByTagName("classDirectory").item(0);
+        assertEquals("build/clover.xml", location.getTextContent());
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("javascriptRows")
     void a_javascript_row_has_its_file_as_package_and_the_rest_as_class(String label, MethodId id,

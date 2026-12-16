@@ -1,6 +1,7 @@
 package tech.konnek.fastcrap.modules.scoring.internal;
 
 import tech.konnek.fastcrap.modules.scoring.InvalidInput;
+import tech.konnek.fastcrap.utils.PathText;
 
 import java.nio.file.*;
 import java.util.*;
@@ -20,7 +21,7 @@ final class SourcePaths {
 
     String shown(Path file) {
         final Path shown = file.startsWith(base) ? base.relativize(file) : file;
-        return shown.toString().replace('\\', '/');
+        return PathText.slashed(shown);
     }
 
     Optional<Path> find(Path named) {
@@ -36,11 +37,12 @@ final class SourcePaths {
     }
 
     InvalidInput missing(Path named, Path report) {
-        final String text = "fast-crap: %s names %s, which does not exist".formatted(report, shown(named));
+        final String text = "fast-crap: %s names %s, which does not exist".formatted(PathText.slashed(report),
+                shown(named));
         if (roots.isEmpty()) {
             return new InvalidInput(text + "; give --sources <dir> when the tests ran elsewhere");
         }
         return new InvalidInput("%s here or under --sources %s".formatted(text,
-                roots.stream().map(Path::toString).collect(Collectors.joining(", "))));
+                roots.stream().map(PathText::slashed).collect(Collectors.joining(", "))));
     }
 }
