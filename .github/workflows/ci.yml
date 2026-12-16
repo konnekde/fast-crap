@@ -36,6 +36,11 @@ jobs:
       - name: Check the plans
         run: python3 scripts/check-wiki-docs.py
 
+      - name: Check the documentation links
+        run: |
+          python3 -m unittest scripts/test_check_docs_links.py
+          python3 scripts/check-docs-links.py
+
       - name: Test the release version script
         run: .github/scripts/test-next-version.sh
 
