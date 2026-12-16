@@ -82,7 +82,9 @@ How to configure and run it: [Using the Maven plugin](#using-the-maven-plugin).
 [latest GitHub release](../../releases/latest) (every release has the jar attached). It bundles
 everything it needs and runs with Java 21 or newer:
 [Using the command line](#using-the-command-line). The same jar without the `-all` classifier,
-`tech.konnek.fast-crap:fast-crap-cli`, is on Maven Central.
+`tech.konnek.fast-crap:fast-crap-cli`, is on Maven Central. The release's `SHA256SUMS` has a line for the jar too:
+download it next to the jar and run `sha256sum --check --ignore-missing SHA256SUMS` (macOS:
+`shasum -a 256 -c --ignore-missing SHA256SUMS`).
 
 **Native binary, no Java needed.** Every [GitHub release](../../releases/latest) also has the
 command-line tool as one file per platform, plus a `SHA256SUMS` file; it takes the same flags as the

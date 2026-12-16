@@ -12,7 +12,7 @@ export MSYS_NO_PATHCONV=1
 
 absolute() { case $1 in /* | ?:*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
 native_path() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-native_pwd() { if command -v cygpath > /dev/null; then cygpath -m "$PWD"; else pwd -P; fi; }
+native_pwd() { if command -v cygpath > /dev/null; then cygpath -m -l "$PWD"; else pwd -P; fi; }
 
 binary=$(absolute "$1")
 jar=$(native_path "$(absolute "$2")")

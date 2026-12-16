@@ -42,7 +42,7 @@ jobs:
       - name: Test the native asset name and checksum scripts
         run: |
           .github/scripts/test-native-asset-name.sh
-          .github/scripts/test-native-checksums.sh
+          .github/scripts/test-release-checksums.sh
 
       # Until the first slice adds pom.xml there is nothing to build; setup-java's maven cache needs one.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -339,11 +339,11 @@ jobs:
           path: binaries
 
       # Fails the release, before anything is published, when a binary is missing or built at another version.
-      - name: Checksum the native binaries
+      - name: Check the native binaries
         if: steps.version.outputs.skip != 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
-        run: .github/scripts/native-checksums.sh binaries "$NEXT"
+        run: .github/scripts/release-checksums.sh --binaries-only binaries "$NEXT"
 
       # Published before anything is tagged or pushed: a failed upload leaves main as it was,
       # and a re-run starts over cleanly.
@@ -359,6 +359,16 @@ jobs:
           # The check job ran the tests and the static analysis.
           mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true \
             -Dcheckstyle.skip -Dpmd.skip -Dspotbugs.skip -Djacoco.skip
+
+      # The -all jar exists only after the publish step built it, so the sums are written here, before the tag and
+      # the push.
+      - name: Checksum the release files
+        if: steps.version.outputs.skip != 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          cp "fast-crap-cli/target/fast-crap-cli-$NEXT-all.jar" binaries/
+          .github/scripts/release-checksums.sh binaries "$NEXT"
 
       - name: Commit the release, tag it and open the next development version
         if: steps.version.outputs.skip != 'true'
@@ -383,5 +393,5 @@ jobs:
           NEXT: ${{ steps.version.outputs.next }}
         run: |
           gh release create "v$NEXT" --title "v$NEXT" --generate-notes \
-            --notes "Maven Central: \`tech.konnek.fast-crap:fast-crap-maven-plugin:$NEXT\` and \`tech.konnek.fast-crap:fast-crap-cli:$NEXT\`. Native binaries for Linux, macOS and Windows, and \`SHA256SUMS\`, are attached." \
-            "fast-crap-cli/target/fast-crap-cli-$NEXT-all.jar" binaries/*
+            --notes "Maven Central: \`tech.konnek.fast-crap:fast-crap-maven-plugin:$NEXT\` and \`tech.konnek.fast-crap:fast-crap-cli:$NEXT\`. The \`-all\` jar, native binaries for Linux, macOS and Windows, and \`SHA256SUMS\` over all of them, are attached." \
+            binaries/*

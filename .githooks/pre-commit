@@ -13,7 +13,12 @@ set -euo pipefail
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 cd "$ROOT_DIR"
 
+# syncpack (npm, run as `npx --yes syncpack@$SYNCPACK_VERSION lint`, config .syncpackrc.json) fails the commit when
+# a staged package.json has a version range instead of an exact version. Pinned so every machine runs the same tool.
 SYNCPACK_VERSION=15.5.0
+# zizmor (Python, installed once per machine with `pipx install zizmor==$ZIZMOR_VERSION`, config .github/zizmor.yml)
+# fails the commit when a staged workflow uses an action not pinned to a full commit SHA; only its unpinned-uses
+# audit is on. Pinned so every machine runs the same tool and rule set.
 ZIZMOR_VERSION=1.33.1
 
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRD)

@@ -14,7 +14,7 @@
 1. `gitleaks git --redact -v .` over the full git history (the pinned release binary, checked
    against its published checksums) -- the secret scan; any finding fails the job
 2. `python3 scripts/check-wiki-docs.py` -- the plan checker
-3. `.github/scripts/test-next-version.sh`, `test-native-asset-name.sh` and `test-native-checksums.sh` --
+3. `.github/scripts/test-next-version.sh`, `test-native-asset-name.sh` and `test-release-checksums.sh` --
    the tests of the version, release asset name and checksum scripts
 4. once `pom.xml` exists: `mvn -B -ntp verify` on JDK 21 (Temurin) -- tests, static analysis,
    coverage -- then `java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help`, which proves
@@ -84,12 +84,16 @@
 1. works out the next version; stops here when there is nothing to release
 2. fetches `origin/main` and stops with an error when it is no longer the commit being released
    (`$GITHUB_SHA`): a push that landed after this run started
-3. downloads the three binaries and writes `SHA256SUMS` over them (`.github/scripts/native-checksums.sh`, which
-   stops the job when a binary is missing or named for another version), then
+3. downloads the three binaries and checks that the directory holds exactly them, named for this version
+   (`.github/scripts/release-checksums.sh --binaries-only`; a failure here publishes nothing), then
    `mvn versions:set` to the release version, then
    `mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true -Dcheckstyle.skip -Dpmd.skip -Dspotbugs.skip -Djacoco.skip`:
    sources and Javadoc jars, GPG signatures, upload to the Central Portal, waiting until the
-   version is published; the tests and gates are not repeated, the **check** job ran them
+   version is published; the tests and gates are not repeated, the **check** job ran them. That build also makes
+   `fast-crap-cli-<version>-all.jar`; the job copies it next to the binaries and writes `SHA256SUMS` over the four
+   files (`.github/scripts/release-checksums.sh`, which stops the job when anything is missing or named for another
+   version). The jar exists only after the deploy, so the sums are written after the publish and before the tag
+   and the push
 4. commits `chore(release): v<version>` as `github-actions[bot]`, tags it `v<version>`, sets the
    next development version `<major>.<minor>.<patch+1>-SNAPSHOT`, commits
    `chore(release): next development version ...` and pushes both commits and the tag to `main`,
@@ -122,7 +126,7 @@
 - Central gets `fast-crap-cli` (and its `-all` jar) and `fast-crap-maven-plugin` with their sources, Javadoc and
   signatures. The `native` profile is never active in the release job's `mvn -P release deploy`, and the binaries
   are not attached to the Maven project, so nothing native reaches Central; the release dry run checks that.
-- The GitHub release page gets the `-all` jar, the three binaries and `SHA256SUMS`. The Maven parameters
+- The GitHub release page gets the `-all` jar, the three binaries and `SHA256SUMS` (a line for each of the four). The Maven parameters
   (`coverageReports`, `sources`, ...) belong to the plugin only: the binary is the CLI and nothing of the plugin.
 
 ## Prerequisites
@@ -167,7 +171,7 @@
 | `.github/scripts/native-smoke.sh`, `test-native-smoke.sh` | the jar and the binary on the same fixtures, compared; its tests |
 | `.github/scripts/native-no-java.sh` | the Linux binary in an image without Java |
 | `.github/scripts/native-asset-name.sh`, `test-native-asset-name.sh` | the release asset name per version, OS and arch; its tests |
-| `.github/scripts/native-checksums.sh`, `test-native-checksums.sh` | `SHA256SUMS` over the three binaries; its tests |
+| `.github/scripts/release-checksums.sh`, `test-release-checksums.sh` | `SHA256SUMS` over the three binaries and the `-all` jar; its tests |
 | `.github/scripts/release-dry-run.sh` | the release profile without upload or signing, the bundle compared to an allowlist |
 | `pom.xml` (profile `release`) | sources, Javadoc, signing and publishing |
 | `fast-crap-cli/pom.xml` (profile `native`) | the native binary `target/fast-crap` (`fast-crap.exe` on Windows); never part of the release deploy |
