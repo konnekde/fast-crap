@@ -51,7 +51,7 @@ if git rev-parse -q --verify "refs/tags/v$next" > /dev/null; then
   if [ "$(git rev-parse "v$next^{commit}")" = "$(git rev-parse HEAD)" ]; then
     skip "v$next already tags HEAD."
   fi
-  echo "::error::Tag v$next exists but is not in main's history; move or delete it, then re-run."
+  echo "::error::Tag v$next exists but is not in main's history: likely an unmerged release pull request (merge it with a merge commit, never squash or rebase); otherwise move or delete the tag, then re-run."
   exit 1
 fi
 

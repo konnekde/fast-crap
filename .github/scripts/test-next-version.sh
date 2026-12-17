@@ -43,6 +43,9 @@ repo 0.1.1-SNAPSHOT; git tag v0.1.0; commit "fix: x"; git tag v0.1.1 HEAD~1
 if GITHUB_OUTPUT=/dev/null "$script" > /dev/null 2>&1; then
   echo "FAIL tag elsewhere: expected an error"; failures=$((failures + 1))
 else echo "ok   tag on another commit: error"; fi
+if grep -q 'unmerged release pull request' <<< "$(GITHUB_OUTPUT=/dev/null "$script" 2>&1 || true)"; then
+  echo "ok   tag on another commit: the message names an unmerged release pull request"
+else echo "FAIL tag elsewhere: the message does not name an unmerged release pull request"; failures=$((failures + 1)); fi
 
 # A POM version is attacker-influenced text: bash arithmetic runs the $(...) inside name[...]
 # when the name is a variable the script has set (out), and `set -u` only stops it by accident when not (a).

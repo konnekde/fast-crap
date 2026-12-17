@@ -1,8 +1,9 @@
 # Release Pipeline
 
 - Releases are automatic. Every push to `main` that passes CI and carries a `feat`, `fix`, `perf`,
-  `revert` or breaking commit since the last tag is published to Maven Central, committed, tagged
-  `v<version>` and given a GitHub release.
+  `revert` or breaking commit since the last tag is published to Maven Central, tagged
+  `v<version>` and given a GitHub release; its two release commits arrive in `main` through a release
+  pull request.
 - Nobody sets versions or pushes tags by hand; the commit messages decide the version.
 
 ## How It Works
@@ -14,8 +15,8 @@
 1. `gitleaks git --redact -v .` over the full git history (the pinned release binary, checked
    against its published checksums) -- the secret scan; any finding fails the job
 2. `python3 scripts/check-wiki-docs.py` -- the plan checker
-3. `.github/scripts/test-next-version.sh`, `test-native-asset-name.sh` and `test-release-checksums.sh` --
-   the tests of the version, release asset name and checksum scripts
+3. `.github/scripts/test-next-version.sh`, `test-native-asset-name.sh`, `test-release-checksums.sh` and
+   `test-release-pr.sh` -- the tests of the version, release asset name, checksum and release pull request scripts
 4. once `pom.xml` exists: `mvn -B -ntp verify` on JDK 21 (Temurin) -- tests, static analysis,
    coverage -- then `java -jar fast-crap-cli/target/fast-crap-cli-*-all.jar --help`, which proves
    the shaded jar starts
@@ -74,7 +75,8 @@
 - `ci.yml`, job **release**: runs after **check**, **self-score** and **native** on a push to `main` only, one at a time
   (`concurrency: release`), never for pull requests.
 - Its checkout keeps no credentials (`persist-credentials: false`); the workflow token reaches only
-  the push step.
+  the release pull request step.
+- Permissions: `contents: write` (branch, tag, release) and `pull-requests: write` (the release pull request).
 
 0. before the job starts, the three **native** legs worked out the same next version, ran
    `mvn versions:set` to it, built and smoke-tested their binary and uploaded it as
@@ -95,20 +97,27 @@
    version). The jar exists only after the deploy, so the sums are written after the publish and before the tag
    and the push
    `SHA256SUMS` is also uploaded as a workflow artifact of the release run
-4. commits `chore(release): v<version>` as `github-actions[bot]`, tags it `v<version>`, sets the
-   next development version `<major>.<minor>.<patch+1>-SNAPSHOT`, commits
-   `chore(release): next development version ...` and pushes both commits and the tag to `main`,
-   authenticating with the workflow token on that one command line
+4. `.github/scripts/release-pr.sh`: commits `chore(release): v<version>` as `github-actions[bot]`, tags it
+   `v<version>`, sets the next development version `<major>.<minor>.<patch+1>-SNAPSHOT`, commits
+   `chore(release): next development version ...`, pushes branch `release/v<version>` and the tag in one
+   `git push --atomic` (both land or neither), authenticating with the workflow token on that one command
+   line, and opens a pull request `chore(release): v<version>` into `main` with `gh pr create`
 5. creates the GitHub release with generated notes, naming the Central coordinates and attaching
    `fast-crap-cli-<version>-all.jar`, the three native binaries and `SHA256SUMS`
 
 - The native binaries are built before Central is published (D188): a failed leg stops the release
   with nothing published, nothing tagged and no release page.
-- Central is published before anything is tagged or pushed: a failed upload leaves `main` as it
+- Central is published before anything is tagged or pushed: a failed upload leaves the remote as it
   was, and re-running the job starts over cleanly.
-- After a release, pull before the next commit: `main` has moved by two commits.
-- A push to `main` while a release job runs cannot be released by that job: it would reject the
-  final push after Central is published, and a Central version can never be withdrawn. The job
+- The job never pushes to `main`. The release pull request carries the two release commits; once it is
+  merged, `main` has moved by those two commits (and the merge commit): pull before the next commit.
+- **Merge the release pull request with a merge commit, never squash or rebase.** Tag `v<version>`
+  sits on the first release commit; a squash or rebase writes new commits and orphans the tag, and
+  `next-version.sh` then stops every later run on it.
+- Until the release pull request is merged, runs on `main` stop in `next-version.sh` on that tag
+  (`Tag v<version> exists but is not in main's history`); nothing is published.
+- A push to `main` while a release job runs cannot be released by that job: the release pull request
+  would hold a version built without it, and a Central version can never be withdrawn. The job
   therefore checks `origin/main` before the deploy and stops with an error; nothing is published.
   The newer push has its own run, which releases both.
 - A tag `v<version>` that already exists on another commit stops the job with an error; move or
@@ -156,10 +165,14 @@
 ### GitHub settings
 
 - Done by the maintainer in the repository settings, once; nothing in the repository sets them:
-  1. branch protection for `main`: block force pushes and deletion. Do **not** require pull
-     requests: `github-actions[bot]` pushes the two release commits straight to `main`, and a
-     rule that blocks that push leaves Central published with nothing tagged
-  2. tag rule for `v*`: block updates and deletion, so a published version's tag never moves
+  1. a rule on `main` (branch protection or ruleset): pull requests required, force pushes and
+     deletion blocked. The release job never pushes to `main`, so the rule is fine
+  2. the workflow-permissions setting **Allow GitHub Actions to create and approve pull requests**
+     enabled; without it `gh pr create` fails after Central is published and the tag is
+     pushed
+  3. tag rule for `v*`: block updates and deletion, so a published version's tag never moves
+- Release pull requests are reviewed like any other and merged with a merge commit; the rule's required
+  approval applies to them too.
 
 ## Files
 
@@ -173,6 +186,7 @@
 | `.github/scripts/native-no-java.sh` | the Linux binary in an image without Java |
 | `.github/scripts/native-asset-name.sh`, `test-native-asset-name.sh` | the release asset name per version, OS and arch; its tests |
 | `.github/scripts/release-checksums.sh`, `test-release-checksums.sh` | `SHA256SUMS` over the three binaries and the `-all` jar; its tests |
+| `.github/scripts/release-pr.sh`, `test-release-pr.sh` | the release commits, the tag and the release pull request; its tests, run by the `check` job |
 | `.github/scripts/release-dry-run.sh` | the release profile without upload or signing, the bundle compared to an allowlist |
 | `pom.xml` (profile `release`) | sources, Javadoc, signing and publishing |
 | `fast-crap-cli/pom.xml` (profile `native`) | the native binary `target/fast-crap` (`fast-crap.exe` on Windows); never part of the release deploy |
