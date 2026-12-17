@@ -4,12 +4,11 @@
 set -euo pipefail
 
 . "$(dirname "$0")/test-lib.sh"
+unset RELEASE_REMOTE
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/release-pr.sh"
-next_version="$here/next-version.sh"
-bot='github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
-stubs=$(mktemp -d)
-trap 'rm -rf "${stubs:?}"' EXIT
+next_version_script="$here/next-version.sh"
+bot_author='github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
 
 cat > "$stubs/mvn" <<'STUB'
 #!/usr/bin/env bash
@@ -66,8 +65,8 @@ check "push: the tag is the release commit, one before the branch tip" "$(yes_if
 check "push: the release commit has the release subject" "$(yes_if test "$(remote_subject refs/heads/release/v1.0.1~1)" = "chore(release): v1.0.1")"
 check "push: the release commit holds the release version" "$(yes_if test "$(remote_pom refs/tags/v1.0.1)" = 1.0.1)"
 check "push: the release commits sit on the remote's main" "$(yes_if test "$(remote_rev refs/heads/release/v1.0.1~2)" = "$main_before")"
-check "push: the release commit is authored by github-actions[bot]" "$(yes_if test "$(remote_author refs/tags/v1.0.1)" = "$bot")"
-check "push: the development version commit is authored by github-actions[bot]" "$(yes_if test "$(remote_author refs/heads/release/v1.0.1)" = "$bot")"
+check "push: the release commit is authored by github-actions[bot]" "$(yes_if test "$(remote_author refs/tags/v1.0.1)" = "$bot_author")"
+check "push: the development version commit is authored by github-actions[bot]" "$(yes_if test "$(remote_author refs/heads/release/v1.0.1)" = "$bot_author")"
 check "push: mvn runs without the token" "$(yes_if test "$(cat "$MVN_TOKEN_SEEN")" = unset)"
 check "push: gh is not called" "$(yes_if test ! -e "$GH_CALLS")"
 
@@ -85,7 +84,7 @@ clone=$(mktemp -d -p "$stubs")
 git clone -q "$remote" "$clone" 2> /dev/null
 cd "$clone"
 echo '<id>release</id>' > pom.xml
-GITHUB_OUTPUT="$stubs/next-version-output" "$next_version" > "$stubs/out" 2>&1 || true
+GITHUB_OUTPUT="$stubs/next-version-output" PATH="$stubs:$PATH" "$next_version_script" > "$stubs/out" 2>&1 || true
 check "branch contract: next-version.sh in a clone of the remote skips" "$(yes_if grep -qx skip=true "$stubs/next-version-output")"
 check "branch contract: next-version.sh names the unmerged release pull request of v1.0.1" "$(yes_if grep -qF 'Release pull request for v1.0.1 is not merged yet' "$stubs/out")"
 

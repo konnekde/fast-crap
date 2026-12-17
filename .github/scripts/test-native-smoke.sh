@@ -10,8 +10,6 @@ here="$(cd "$(dirname "$0")" && pwd)"
 smoke="$here/native-smoke.sh"
 jar="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 target="$(dirname "$here")/../fast-crap-cli/target"
-stubs="$(mktemp -d)"
-trap 'rm -rf "${stubs:?}"' EXIT
 
 stub() {  # stub <name> <command after the jar run>: a script standing in for the native binary
   printf '#!/usr/bin/env bash\njava -jar "%s" "$@"\ncode=$?\n%s\n' "$jar" "$2" > "$stubs/$1"

@@ -144,8 +144,8 @@
   merge it with a merge commit, and do not re-run the job.
 - If creating the GitHub release fails, Central, the tag and the branch exist and no pull request is open:
   create the GitHub release by hand (`gh release create v<version>` with the run's `native-*` and `SHA256SUMS`
-  artifacts and the `-all` jar from Central), then open the pull request by hand as above. A re-run skips and
-  does neither.
+  artifacts and the `-all` jar from Central; check the downloaded files with `sha256sum -c SHA256SUMS` before
+  attaching them), then open the pull request by hand as above. A re-run skips and does neither.
 - A push to `main` while a release job runs cannot be released by that job: the release pull request
   would hold a version built without it, and a Central version can never be withdrawn. The job
   therefore checks `origin/main` before the deploy and stops with an error; nothing is published.
@@ -220,7 +220,7 @@
 | `.github/dependabot.yml` | weekly updates of the pinned actions in `ci.yml`, commit prefix `ci` |
 | `.github/scripts/next-version.sh` | the next version from the commits since the last tag |
 | `.github/scripts/test-next-version.sh` | its tests, run by the `check` job |
-| `.github/scripts/test-lib.sh` | the isolated git environment, `failures`, `verdict`, `yes_if` and `finish`, sourced by every `test-*.sh` |
+| `.github/scripts/test-lib.sh` | the isolated git environment, the `$stubs` scratch directory, `failures`, `verdict`, `yes_if` and `finish`, sourced by every `test-*.sh` |
 | `.github/scripts/native-smoke.sh`, `test-native-smoke.sh` | the jar and the binary on the same fixtures, compared; its tests |
 | `.github/scripts/native-no-java.sh` | the Linux binary in an image without Java |
 | `.github/scripts/native-asset-name.sh`, `test-native-asset-name.sh` | the release asset name per version, OS and arch; its tests |

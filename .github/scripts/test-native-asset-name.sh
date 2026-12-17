@@ -20,8 +20,6 @@ refuses() {  # refuses <name> <expected stderr> <arguments...>: exit 1, the mess
   if [ "$code" -eq 1 ] && [ -z "$out" ] && [ "$err" = "$message" ]; then refused=yes; fi
   verdict "$name" "$refused" "exit $code, stdout '$out', stderr '$err'"
 }
-stubs=$(mktemp -d)
-trap 'rm -rf "${stubs:?}"' EXIT
 
 check "Linux X64" "fast-crap-2.0.0-linux-x64" 2.0.0 Linux X64
 check "macOS ARM64" "fast-crap-2.0.0-macos-arm64" 2.0.0 macOS ARM64

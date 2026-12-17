@@ -7,8 +7,6 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/release-checksums.sh"
 names="$here/native-asset-name.sh"
-stubs=$(mktemp -d)
-trap 'rm -rf "${stubs:?}"' EXIT
 
 binaries() {  # binaries <dir> <version>: the release files, the three dummy binaries and the jar, each with its own content
   mkdir -p "$1"

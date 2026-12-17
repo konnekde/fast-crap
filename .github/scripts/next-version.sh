@@ -20,10 +20,12 @@ grep -q '<id>release</id>' pom.xml || skip "pom.xml has no release profile yet: 
 
 # A tag outside HEAD's history is merged on origin/main already (this run is older than its release pull request), or its
 # release/<tag> branch exists (the pull request is not merged yet: until it is, nothing more is released, or the same
-# commits would be counted again), or it is an orphan.
+# commits would be counted again), or it is an orphan. A tag merged on main ends the run, whatever another tag's branch says.
+main_ref=$(git rev-parse -q --verify refs/remotes/origin/main || true)
+merged_on_main() { [ -n "$main_ref" ] && git merge-base --is-ancestor "refs/tags/$1" refs/remotes/origin/main; }
 unmerged_tag=
 for tag in $(git tag --list 'v[0-9]*' --no-merged HEAD); do
-  if git rev-parse -q --verify refs/remotes/origin/main > /dev/null && git merge-base --is-ancestor "refs/tags/$tag" refs/remotes/origin/main; then
+  if merged_on_main "$tag"; then
     skip "main has moved past this run ($tag is merged there): nothing is released here."
   fi
   if git rev-parse -q --verify "refs/remotes/origin/release/$tag" > /dev/null; then unmerged_tag=$tag; continue; fi
@@ -31,9 +33,9 @@ for tag in $(git tag --list 'v[0-9]*' --no-merged HEAD); do
   exit 1
 done
 if [ -n "$unmerged_tag" ]; then
-  not_merged="Release pull request for $unmerged_tag is not merged yet: nothing is released until it is."
-  echo "::warning::$not_merged"
-  skip "$not_merged"
+  unmerged_message="Release pull request for $unmerged_tag is not merged yet: nothing is released until it is."
+  echo "::warning::$unmerged_message"
+  skip "$unmerged_message"
 fi
 
 # Maven's error goes to the log, not into the variable the caller assigns.
@@ -66,7 +68,7 @@ if ! [[ $next =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-# A tag outside main's history is handled above; one inside it but not on HEAD is never retagged.
+# A tag outside HEAD's history is handled above; one inside it but not on HEAD is never retagged.
 if git rev-parse -q --verify "refs/tags/v$next" > /dev/null; then
   if [ "$(git rev-parse "v$next^{commit}")" = "$(git rev-parse HEAD)" ]; then
     skip "v$next already tags HEAD."
