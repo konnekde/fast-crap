@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Works out the next release from the conventional commits since the last v* tag (semver):
 #   - no pom.xml, or no release profile in it   -> no release (the build is not publishable yet)
-#   - a v* tag outside HEAD's history           -> no release while its release/<tag> branch exists (pull request unmerged), else an error
+#   - a v* tag outside HEAD's history           -> no release when origin/main holds it (this run is older) or while its
+#                                                  release/<tag> branch exists (pull request unmerged, with a warning), else an error
 #   - no tag yet                                -> the POM's version without -SNAPSHOT
 #   - a breaking commit (type!: or BREAKING CHANGE) -> major + 1
 #   - feat                                      -> minor + 1
@@ -17,15 +18,23 @@ skip() { echo "$1"; echo "skip=true" >> "$out"; exit 0; }
 [ -f pom.xml ] || skip "No pom.xml yet: nothing to release."
 grep -q '<id>release</id>' pom.xml || skip "pom.xml has no release profile yet: nothing to release."
 
-# A tag outside main's history is a release pull request not merged yet (its release/<tag> branch still exists): until
-# it is merged, nothing more is released, or the same commits would be counted again. Without that branch the tag is an orphan.
-pending=
+# A tag outside HEAD's history is merged on origin/main already (this run is older than its release pull request), or its
+# release/<tag> branch exists (the pull request is not merged yet: until it is, nothing more is released, or the same
+# commits would be counted again), or it is an orphan.
+unmerged_tag=
 for tag in $(git tag --list 'v[0-9]*' --no-merged HEAD); do
-  if git rev-parse -q --verify "refs/remotes/origin/release/$tag" > /dev/null; then pending=$tag; continue; fi
+  if git rev-parse -q --verify refs/remotes/origin/main > /dev/null && git merge-base --is-ancestor "refs/tags/$tag" refs/remotes/origin/main; then
+    skip "main has moved past this run ($tag is merged there): nothing is released here."
+  fi
+  if git rev-parse -q --verify "refs/remotes/origin/release/$tag" > /dev/null; then unmerged_tag=$tag; continue; fi
   echo "::error::Tag $tag is not in main's history and there is no release/$tag branch: an orphan, left by a squashed or rebased release pull request or a rewritten history. Moving or deleting a v* tag needs the tag rule's admin bypass."
   exit 1
 done
-[ -z "$pending" ] || skip "Release pull request for $pending is not merged yet: nothing is released until it is."
+if [ -n "$unmerged_tag" ]; then
+  not_merged="Release pull request for $unmerged_tag is not merged yet: nothing is released until it is."
+  echo "::warning::$not_merged"
+  skip "$not_merged"
+fi
 
 # Maven's error goes to the log, not into the variable the caller assigns.
 current=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout) \

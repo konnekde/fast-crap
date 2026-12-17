@@ -79,6 +79,8 @@
   three steps only: the push step, the GitHub release step and the open-pull-request step. `mvn` runs
   without it (`release-pr.sh push` starts it with `env -u GH_TOKEN`), and the push authenticates with
   it on its one command line.
+- Its checkout, like the **native** legs', uses `fetch-depth: 0`, which fetches every branch as
+  `refs/remotes/origin/*`: `next-version.sh` reads `origin/main` and `origin/release/*` from them.
 - Permissions: `contents: write` (branch, tag, release) and `pull-requests: write` (the release pull request).
 
 0. before the job starts, the three **native** legs worked out the same next version, ran
@@ -86,8 +88,8 @@
    `fast-crap-<version>-linux-x64`, `fast-crap-<version>-macos-arm64` and
    `fast-crap-<version>-windows-x64.exe` (`.github/scripts/native-asset-name.sh`); a failed leg stops the
    release here, before anything is published
-1. works out the next version; stops here when there is nothing to release, or while a release pull request is
-   not merged yet
+1. works out the next version; stops here when there is nothing to release, while a release pull request is
+   not merged yet, or when this run is older than a release already merged into `main`
 2. fetches `origin/main` and stops with an error when it is no longer the commit being released
    (`$GITHUB_SHA`): a push that landed after this run started
 3. downloads the three binaries and checks that the directory holds exactly them, named for this version
@@ -121,22 +123,35 @@
   sits on the first release commit; a squash or rebase writes new commits and orphans the tag, and
   `next-version.sh` then stops every later run on it.
 - While a release pull request is unmerged, tag `v<version>` is not in `main`'s history, and a later `feat` would
-  count the same commits again and publish a higher version. `next-version.sh` therefore skips every run on
-  `main` while a `v*` tag is outside HEAD's history and its `release/v<version>` branch exists: nothing is
-  released, the run is green. A `v*` tag outside the history with no such branch (a squashed or rebased release
-  pull request, a rewritten history) is an error on every run, the native legs included.
-- Release pull requests run no CI: they are opened with `GITHUB_TOKEN`, which triggers no workflows. Their
-  content was checked on `main` by the run that released it. Add no required status checks to the `main` rule
-  unless release pull requests are exempted, or they can never be merged.
+  count the same commits again and publish a higher version. `next-version.sh` therefore looks at every `v*` tag
+  outside HEAD's history:
+  - `origin/main` holds it (a re-run, or an older run, after the release pull request merged and its branch was
+    deleted): the run skips with "main has moved past this run"
+  - its `release/v<version>` branch exists: the run skips and prints a `::warning::` that the release pull
+    request is not merged yet; nothing is released, the run is green
+  - neither (a squashed or rebased release pull request, a rewritten history): an error on every run, the native
+    legs included
+- A release pull request closed without merging leaves tag `v<version>` and its `release/v<version>` branch: every
+  run keeps skipping, with the `::warning::` visible, until the branch is deleted; the tag then makes every run
+  fail until it is deleted too, which needs the tag rule's admin bypass.
+- Release pull requests run no CI: they are opened with `GITHUB_TOKEN`, and
+  [GitHub documents](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+  that events triggered by `GITHUB_TOKEN` create no new workflow run. Their content was checked on `main` by the
+  run that released it. Add no required status checks to the `main` rule unless release pull requests are
+  exempted, or they can never be merged.
 - If opening the pull request fails (say the Actions pull request setting is off), Central, the tag, the
   branch and the GitHub release exist: open the pull request by hand from `release/v<version>` into `main`,
   merge it with a merge commit, and do not re-run the job.
+- If creating the GitHub release fails, Central, the tag and the branch exist and no pull request is open:
+  create the GitHub release by hand (`gh release create v<version>` with the run's `native-*` and `SHA256SUMS`
+  artifacts and the `-all` jar from Central), then open the pull request by hand as above. A re-run skips and
+  does neither.
 - A push to `main` while a release job runs cannot be released by that job: the release pull request
   would hold a version built without it, and a Central version can never be withdrawn. The job
   therefore checks `origin/main` before the deploy and stops with an error; nothing is published.
   The newer push has its own run, which releases both.
-- A tag `v<version>` that already exists on another commit stops the job with an error. First look for a
-  pending release pull request and merge it with a merge commit. Moving or deleting a `v*` tag needs the
+- A tag `v<version>` that is in HEAD's history but not on HEAD stops the job with an error ("already exists on
+  another commit"); a tag outside HEAD's history is handled above. Moving or deleting a `v*` tag needs the
   tag rule's admin bypass.
 - The `release` profile in the root `pom.xml` holds the signing and publishing configuration; the
   default build never needs credentials.
@@ -184,12 +199,16 @@
   1. a rule on `main` (branch protection or ruleset): pull requests required, force pushes and
      deletion blocked. The release job never pushes to `main`, so the rule is fine
   2. in that rule's pull request requirement: allowed merge methods **merge only**, and **require approval
-     of the most recent reviewable push**. Release pull requests need a merge commit; the last-push approval
-     is what keeps a workflow's approval from satisfying the review rule
+     of the most recent reviewable push**. Release pull requests need a merge commit. `github-actions[bot]`
+     cannot approve its own release pull request; for other pull requests the review rule relies on who holds
+     write access, and the last-push approval is defense in depth, since a bot approval can still count on a
+     pull request whose last push was by a human
   3. the workflow-permissions setting **Allow GitHub Actions to create and approve pull requests**
-     enabled; without it `gh pr create` fails after Central is published and the tag is
-     pushed
+     enabled; without it `gh pr create` fails after Central is published and the tag, the branch and the
+     GitHub release exist
   4. tag rule for `v*`: block updates and deletion, so a published version's tag never moves
+  5. **Automatically delete head branches** enabled: the release branch goes when its pull request is
+     merged, and `next-version.sh` then recognizes the merged release by `origin/main` holding its tag
 - Release pull requests are reviewed like any other and merged with a merge commit; the rule's required
   approval applies to them too.
 
@@ -201,7 +220,7 @@
 | `.github/dependabot.yml` | weekly updates of the pinned actions in `ci.yml`, commit prefix `ci` |
 | `.github/scripts/next-version.sh` | the next version from the commits since the last tag |
 | `.github/scripts/test-next-version.sh` | its tests, run by the `check` job |
-| `.github/scripts/test-lib.sh` | `failures`, `verdict`, `yes_if` and `finish`, sourced by every `test-*.sh` |
+| `.github/scripts/test-lib.sh` | the isolated git environment, `failures`, `verdict`, `yes_if` and `finish`, sourced by every `test-*.sh` |
 | `.github/scripts/native-smoke.sh`, `test-native-smoke.sh` | the jar and the binary on the same fixtures, compared; its tests |
 | `.github/scripts/native-no-java.sh` | the Linux binary in an image without Java |
 | `.github/scripts/native-asset-name.sh`, `test-native-asset-name.sh` | the release asset name per version, OS and arch; its tests |

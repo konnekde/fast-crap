@@ -10,15 +10,15 @@ check() {  # check <name> <expected stdout> <arguments...>
   local name=$1 expected=$2 actual
   shift 2
   actual=$("$script" "$@" 2> /dev/null) || true
-  if [ "$actual" = "$expected" ]; then echo "ok   $name"; else echo "FAIL $name: expected '$expected', got '$actual'"; failures=$((failures + 1)); fi
+  verdict "$name" "$(yes_if test "$actual" = "$expected")" "expected '$expected', got '$actual'"
 }
 refuses() {  # refuses <name> <expected stderr> <arguments...>: exit 1, the message on stderr, nothing on stdout
-  local name=$1 message=$2 out err code=0
+  local name=$1 message=$2 out err code=0 refused=no
   shift 2
   out=$("$script" "$@" 2> "$stubs/err") || code=$?
   err=$(cat "$stubs/err")
-  if [ "$code" -eq 1 ] && [ -z "$out" ] && [ "$err" = "$message" ]; then echo "ok   $name"
-  else echo "FAIL $name: exit $code, stdout '$out', stderr '$err'"; failures=$((failures + 1)); fi
+  if [ "$code" -eq 1 ] && [ -z "$out" ] && [ "$err" = "$message" ]; then refused=yes; fi
+  verdict "$name" "$refused" "exit $code, stdout '$out', stderr '$err'"
 }
 stubs=$(mktemp -d)
 trap 'rm -rf "${stubs:?}"' EXIT

@@ -408,6 +408,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/release-pr.sh push "$NEXT" "$SNAPSHOT"
 
+      # When this step fails, Central, the tag and the branch exist: create the GitHub release by hand (gh release create
+      # with the run's native-* and SHA256SUMS artifacts and the -all jar from Central), then open the pull request by
+      # hand. A re-run skips and does neither.
       - name: Create the GitHub release
         if: steps.version.outputs.skip != 'true'
         env:
