@@ -69,7 +69,7 @@ Side by side (`--`: this README makes no claim):
 | Complexity | fast-crap's own count, as the source reads | -- | JaCoCo's definition |
 | Output | console, HTML, JSON, crap4j-style XML | `crap_result` XML | one HTML page |
 | Maven plugin and CLI | both | -- | -- |
-| Status | 1.0.1 on Maven Central | the original tool | -- |
+| Status | 2.0.1 on Maven Central | the original tool | -- |
 
 ## Installation
 
@@ -81,11 +81,11 @@ fast-crap is published to Maven Central; you do not need to clone or build it.
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.1</version>
+  <version>2.0.1</version>
 </plugin>
 ```
 
-`1.0.1` is the latest release on Maven Central; the newest version is listed on
+`2.0.1` is the latest release on Maven Central; the newest version is listed on
 [its Maven Central page](https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin).
 How to configure and run it: [Java](docs/java.md#using-the-maven-plugin), [PHP](docs/php.md#using-the-maven-plugin),
 [JavaScript](docs/javascript.md#using-the-maven-plugin) and [TypeScript](docs/typescript.md#using-the-maven-plugin).
@@ -141,7 +141,7 @@ java -jar fast-crap-cli-<version>-all.jar \
 ```
 
 ```text
-fast-crap 1.0.1 -- coverage: instruction, threshold: 30.0
+fast-crap 2.0.1 -- coverage: instruction, threshold: 30.0
 Scored 412 methods: 3 above the threshold (0.7%), highest 156.0, CRAP load 24.6
 
    CRAP   CC  COVERAGE  METHOD
@@ -225,7 +225,7 @@ Input that is refused ends the run with exit code `2` and its message on the err
   ```json
   {
     "tool": "fast-crap",
-    "version": "1.0.1",
+    "version": "2.0.1",
     "coverage_kind": "instruction",
     "threshold": 30.0,
     "summary": { "methods": 412, "methods_above_threshold": 3, "percent_above_threshold": 0.7,

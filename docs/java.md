@@ -34,7 +34,7 @@ Add the plugin with a threshold, run the tests with the JaCoCo agent, then check
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.1</version>
+  <version>2.0.1</version>
   <configuration>
     <threshold>30</threshold>
   </configuration>
@@ -122,7 +122,7 @@ that runs Doxia 2 (the line `maven-reporting-impl` 4 belongs to):
     <plugin>
       <groupId>tech.konnek.fast-crap</groupId>
       <artifactId>fast-crap-maven-plugin</artifactId>
-      <version>1.0.1</version>
+      <version>2.0.1</version>
       <configuration>
         <threshold>30</threshold>
       </configuration>

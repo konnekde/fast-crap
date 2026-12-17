@@ -285,7 +285,7 @@ frontend in a second execution, with its own threshold and its own HTML page, so
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>1.0.1</version>
+  <version>2.0.1</version>
   <executions>
     <execution>
       <id>java</id>

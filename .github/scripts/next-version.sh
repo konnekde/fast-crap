@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Works out the next release from the conventional commits since the last v* tag (semver):
 #   - no pom.xml, or no release profile in it   -> no release (the build is not publishable yet)
+#   - a v* tag outside HEAD's history           -> no release when origin/main holds it (this run is older) or while its
+#                                                  release/<tag> branch exists (pull request unmerged, with a warning), else an error
 #   - no tag yet                                -> the POM's version without -SNAPSHOT
 #   - a breaking commit (type!: or BREAKING CHANGE) -> major + 1
 #   - feat                                      -> minor + 1
@@ -15,6 +17,26 @@ skip() { echo "$1"; echo "skip=true" >> "$out"; exit 0; }
 
 [ -f pom.xml ] || skip "No pom.xml yet: nothing to release."
 grep -q '<id>release</id>' pom.xml || skip "pom.xml has no release profile yet: nothing to release."
+
+# A tag outside HEAD's history is merged on origin/main already (this run is older than its release pull request), or its
+# release/<tag> branch exists (the pull request is not merged yet: until it is, nothing more is released, or the same
+# commits would be counted again), or it is an orphan. A tag merged on main ends the run, whatever another tag's branch says.
+main_ref=$(git rev-parse -q --verify refs/remotes/origin/main || true)
+merged_on_main() { [ -n "$main_ref" ] && git merge-base --is-ancestor "refs/tags/$1" refs/remotes/origin/main; }
+unmerged_tag=
+for tag in $(git tag --list 'v[0-9]*' --no-merged HEAD); do
+  if merged_on_main "$tag"; then
+    skip "main has moved past this run ($tag is merged there): nothing is released here."
+  fi
+  if git rev-parse -q --verify "refs/remotes/origin/release/$tag" > /dev/null; then unmerged_tag=$tag; continue; fi
+  echo "::error::Tag $tag is not in main's history and there is no release/$tag branch: an orphan, left by a squashed or rebased release pull request or a rewritten history. Moving or deleting a v* tag needs the tag rule's admin bypass."
+  exit 1
+done
+if [ -n "$unmerged_tag" ]; then
+  unmerged_message="Release pull request for $unmerged_tag is not merged yet: nothing is released until it is."
+  echo "::warning::$unmerged_message"
+  skip "$unmerged_message"
+fi
 
 # Maven's error goes to the log, not into the variable the caller assigns.
 current=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout) \
@@ -46,12 +68,12 @@ if ! [[ $next =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-# A rewritten history can leave a tag behind on a commit main no longer holds: stop rather than retag.
+# A tag outside HEAD's history is handled above; one inside it but not on HEAD is never retagged.
 if git rev-parse -q --verify "refs/tags/v$next" > /dev/null; then
   if [ "$(git rev-parse "v$next^{commit}")" = "$(git rev-parse HEAD)" ]; then
     skip "v$next already tags HEAD."
   fi
-  echo "::error::Tag v$next exists but is not in main's history; move or delete it, then re-run."
+  echo "::error::Tag v$next already exists on another commit. Moving or deleting a v* tag needs the tag rule's admin bypass."
   exit 1
 fi
 

@@ -3,25 +3,23 @@
 # Run: .github/scripts/test-native-asset-name.sh
 set -euo pipefail
 
+. "$(dirname "$0")/test-lib.sh"
 script="$(cd "$(dirname "$0")" && pwd)/native-asset-name.sh"
-failures=0
 
 check() {  # check <name> <expected stdout> <arguments...>
   local name=$1 expected=$2 actual
   shift 2
   actual=$("$script" "$@" 2> /dev/null) || true
-  if [ "$actual" = "$expected" ]; then echo "ok   $name"; else echo "FAIL $name: expected '$expected', got '$actual'"; failures=$((failures + 1)); fi
+  verdict "$name" "$(yes_if test "$actual" = "$expected")" "expected '$expected', got '$actual'"
 }
 refuses() {  # refuses <name> <expected stderr> <arguments...>: exit 1, the message on stderr, nothing on stdout
-  local name=$1 message=$2 out err code=0
+  local name=$1 message=$2 out err code=0 refused=no
   shift 2
   out=$("$script" "$@" 2> "$stubs/err") || code=$?
   err=$(cat "$stubs/err")
-  if [ "$code" -eq 1 ] && [ -z "$out" ] && [ "$err" = "$message" ]; then echo "ok   $name"
-  else echo "FAIL $name: exit $code, stdout '$out', stderr '$err'"; failures=$((failures + 1)); fi
+  if [ "$code" -eq 1 ] && [ -z "$out" ] && [ "$err" = "$message" ]; then refused=yes; fi
+  verdict "$name" "$refused" "exit $code, stdout '$out', stderr '$err'"
 }
-stubs=$(mktemp -d)
-trap 'rm -rf "${stubs:?}"' EXIT
 
 check "Linux X64" "fast-crap-2.0.0-linux-x64" 2.0.0 Linux X64
 check "macOS ARM64" "fast-crap-2.0.0-macos-arm64" 2.0.0 macOS ARM64
@@ -37,4 +35,4 @@ refuses "macOS X64" "no native build for macOS X64" 2.0.0 macOS X64
 refuses "Linux ARM64" "no native build for Linux ARM64" 2.0.0 Linux ARM64
 refuses "lowercase linux" "no native build for linux X64" 2.0.0 linux X64
 
-[ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
+finish

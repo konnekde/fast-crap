@@ -5,13 +5,11 @@
 set -euo pipefail
 
 [ $# -eq 1 ] || { echo "usage: test-native-smoke.sh <cli jar>" >&2; exit 2; }
+. "$(dirname "$0")/test-lib.sh"
 here="$(cd "$(dirname "$0")" && pwd)"
 smoke="$here/native-smoke.sh"
 jar="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 target="$(dirname "$here")/../fast-crap-cli/target"
-stubs="$(mktemp -d)"
-trap 'rm -rf "${stubs:?}"' EXIT
-failures=0
 
 stub() {  # stub <name> <command after the jar run>: a script standing in for the native binary
   printf '#!/usr/bin/env bash\njava -jar "%s" "$@"\ncode=$?\n%s\n' "$jar" "$2" > "$stubs/$1"
@@ -34,10 +32,10 @@ run() {  # run <binary> [extra arguments]: output and exit code of the smoke scr
   left=$(find "$tmp" -mindepth 1 | wc -l | tr -d ' ')
   rm -r "$tmp"
 }
-check() {  # check <name> <condition result>
-  if [ "$2" = yes ]; then echo "ok   $1"; else echo "FAIL $1"; echo "$output" | head -30; failures=$((failures + 1)); fi
+check() {  # check <name> <condition result>: the verdict, and the output when it fails
+  verdict "$1" "$2"
+  [ "$2" = yes ] || echo "$output" | head -30
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
 contains() { grep -q -- "$1" <<< "$output"; }
 
 run "$stubs/runs-the-jar"
@@ -78,4 +76,4 @@ if [ -f "$target/jacoco.exec" ] && [ -d "$target/classes" ]; then
   check "with classes and exec: exit 0" "$(yes_if test "$code" -eq 0)"
 fi
 
-[ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
+finish
