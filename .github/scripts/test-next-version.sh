@@ -3,8 +3,8 @@
 # runs the script and compares what it writes to GITHUB_OUTPUT. Run: .github/scripts/test-next-version.sh
 set -euo pipefail
 
+. "$(dirname "$0")/test-lib.sh"
 script="$(cd "$(dirname "$0")" && pwd)/next-version.sh"
-failures=0
 
 repo() {  # repo <pom version> [no-release-profile]: fresh repository in a temp dir, cwd moved into it
   cd "$(mktemp -d)"
@@ -19,6 +19,10 @@ repo() {  # repo <pom version> [no-release-profile]: fresh repository in a temp 
 }
 commit() { git commit -q --allow-empty -m "$1"; }
 run() { out=$(mktemp); GITHUB_OUTPUT="$out" "$script" > /dev/null; tr '\n' ' ' < "$out" | sed 's/ $//'; }
+unmerged_tag() {  # unmerged_tag <version> [with-release-branch]: tag v<version> on a commit HEAD does not hold, as an unmerged release pull request leaves it
+  git tag "v$1" "$(git commit-tree 'HEAD^{tree}' -p HEAD -m "chore(release): v$1")"
+  [ "${2:-}" != with-release-branch ] || git update-ref "refs/remotes/origin/release/v$1" "v$1"
+}
 check() {  # check <name> <expected output>
   local actual; actual=$(run)
   if [ "$actual" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$actual'"; failures=$((failures + 1)); fi
@@ -39,13 +43,21 @@ repo 0.1.1-SNAPSHOT; git tag v0.1.0; git commit -q --allow-empty -m "fix: a" -m 
 repo 0.5.0-SNAPSHOT; git tag v0.1.0; commit "fix: x";     check "POM raised by hand is never lowered" "next=0.5.0 snapshot=0.5.1-SNAPSHOT"
 repo 0.1.1-SNAPSHOT; git tag v0.1.0; commit "fix: x"; git tag v0.1.1; check "tag already on HEAD: skip" "skip=true"
 
+repo 0.1.1-SNAPSHOT; git tag v0.1.0; commit "fix: x"; unmerged_tag 0.1.1 with-release-branch; commit "feat: y"
+check "release pull request unmerged, then a feat: skip, nothing released" "skip=true"
+
+repo 0.1.1-SNAPSHOT; git tag v0.1.0; commit "fix: x"; unmerged_tag 0.1.1 with-release-branch
+check "release pull request unmerged, nothing since: skip" "skip=true"
+
+repo 0.1.1-SNAPSHOT; git tag v0.1.0; commit "fix: x"; unmerged_tag 0.1.1; commit "feat: y"
+code=0; message=$(GITHUB_OUTPUT=/dev/null "$script" 2>&1) || code=$?
+verdict "tag outside main's history without a release branch: error" "$(yes_if test "$code" -eq 1)"
+verdict "tag outside main's history without a release branch: the message names the missing release/v0.1.1 branch" "$(yes_if grep -qF 'no release/v0.1.1 branch' <<< "$message")"
+
 repo 0.1.1-SNAPSHOT; git tag v0.1.0; commit "fix: x"; git tag v0.1.1 HEAD~1
-if GITHUB_OUTPUT=/dev/null "$script" > /dev/null 2>&1; then
-  echo "FAIL tag elsewhere: expected an error"; failures=$((failures + 1))
-else echo "ok   tag on another commit: error"; fi
-if grep -q 'unmerged release pull request' <<< "$(GITHUB_OUTPUT=/dev/null "$script" 2>&1 || true)"; then
-  echo "ok   tag on another commit: the message names an unmerged release pull request"
-else echo "FAIL tag elsewhere: the message does not name an unmerged release pull request"; failures=$((failures + 1)); fi
+code=0; message=$(GITHUB_OUTPUT=/dev/null "$script" 2>&1) || code=$?
+verdict "tag on another commit: error" "$(yes_if test "$code" -eq 1)"
+verdict "tag on another commit: the message names the tag rule's admin bypass" "$(yes_if grep -qF "admin bypass" <<< "$message")"
 
 # A POM version is attacker-influenced text: bash arithmetic runs the $(...) inside name[...]
 # when the name is a variable the script has set (out), and `set -u` only stops it by accident when not (a).
@@ -62,4 +74,4 @@ for name in a out; do
   else echo "ok   malformed POM version ($name[...]): error, nothing executed, nothing written"; fi
 done
 
-[ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
+finish

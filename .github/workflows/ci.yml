@@ -398,14 +398,15 @@ jobs:
           if-no-files-found: error
 
       # main takes no direct push: the release commits go to a branch with the tag, and a pull request merges them.
-      - name: Commit the release, tag it and open the release pull request
+      # GH_TOKEN is set on this step, the GitHub release step and the pull request step only; release-pr.sh keeps it
+      # from mvn.
+      - name: Commit the release, tag it and push the release branch
         if: steps.version.outputs.skip != 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
           SNAPSHOT: ${{ steps.version.outputs.snapshot }}
-          # The token reaches only this step, the push command line and gh.
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/release-pr.sh "$NEXT" "$SNAPSHOT" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+        run: .github/scripts/release-pr.sh push "$NEXT" "$SNAPSHOT"
 
       - name: Create the GitHub release
         if: steps.version.outputs.skip != 'true'
@@ -416,3 +417,13 @@ jobs:
           gh release create "v$NEXT" --title "v$NEXT" --generate-notes \
             --notes "Maven Central: \`tech.konnek.fast-crap:fast-crap-maven-plugin:$NEXT\` and \`tech.konnek.fast-crap:fast-crap-cli:$NEXT\`. The \`-all\` jar, native binaries for Linux, macOS and Windows, and \`SHA256SUMS\` over all of them, are attached." \
             binaries/*
+
+      # Last: when opening fails (say the Actions pull request setting is off), Central, the tag, the branch and the
+      # GitHub release exist; open the pull request by hand, do not re-run.
+      - name: Open the release pull request
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ steps.version.outputs.next }}
+          SNAPSHOT: ${{ steps.version.outputs.snapshot }}
+        run: .github/scripts/release-pr.sh open "$NEXT" "$SNAPSHOT"

@@ -3,10 +3,10 @@
 # Run: .github/scripts/test-release-checksums.sh
 set -euo pipefail
 
+. "$(dirname "$0")/test-lib.sh"
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/release-checksums.sh"
 names="$here/native-asset-name.sh"
-failures=0
 stubs=$(mktemp -d)
 trap 'rm -rf "${stubs:?}"' EXIT
 
@@ -17,10 +17,6 @@ binaries() {  # binaries <dir> <version>: the release files, the three dummy bin
   printf macos > "$1/$("$names" "$2" macOS ARM64)"
   printf windows > "$1/$("$names" "$2" Windows X64)"
 }
-verdict() {  # verdict <name> <condition result>
-  if [ "$2" = yes ]; then echo "ok   $1"; else echo "FAIL $1"; failures=$((failures + 1)); fi
-}
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
 
 binaries "$stubs/three" 2.0.0
 "$script" "$stubs/three" 2.0.0 > /dev/null
@@ -63,4 +59,4 @@ verdict "--binaries-only, binaries of another version: exit 1" "$(yes_if test "$
 
 verdict "no arguments: exit 1" "$(yes_if test "$("$script" > /dev/null 2>&1; echo $?)" -eq 1)"
 
-[ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
+finish

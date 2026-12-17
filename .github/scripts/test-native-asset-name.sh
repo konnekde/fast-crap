@@ -3,8 +3,8 @@
 # Run: .github/scripts/test-native-asset-name.sh
 set -euo pipefail
 
+. "$(dirname "$0")/test-lib.sh"
 script="$(cd "$(dirname "$0")" && pwd)/native-asset-name.sh"
-failures=0
 
 check() {  # check <name> <expected stdout> <arguments...>
   local name=$1 expected=$2 actual
@@ -37,4 +37,4 @@ refuses "macOS X64" "no native build for macOS X64" 2.0.0 macOS X64
 refuses "Linux ARM64" "no native build for Linux ARM64" 2.0.0 Linux ARM64
 refuses "lowercase linux" "no native build for linux X64" 2.0.0 linux X64
 
-[ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
+finish
