@@ -7,24 +7,24 @@ import java.util.*;
 /** Keeps the lines a run logs, each as its level and text: {@code WARN fast-crap: ...}. */
 final class RecordingLog extends SystemStreamLog {
 
-    private final List<String> lines = new ArrayList<>();
+    private final List<String> logged = new ArrayList<>();
 
     List<String> lines() {
-        return lines;
+        return logged;
     }
 
     @Override
     public void info(CharSequence content) {
-        lines.add("INFO " + content);
+        logged.add("INFO " + content);
     }
 
     @Override
     public void warn(CharSequence content) {
-        lines.add("WARN " + content);
+        logged.add("WARN " + content);
     }
 
     @Override
     public void error(CharSequence content) {
-        lines.add("ERROR " + content);
+        logged.add("ERROR " + content);
     }
 }

@@ -6,13 +6,17 @@
 
     <description>Code shapes and smells for production code (agents/CODE_STYLE.md).</description>
 
+    <exclude-pattern>.*/src/test/.*</exclude-pattern>
+
     <rule ref="category/java/bestpractices.xml">
         <exclude name="GuardLogStatement"/>
+        <!-- Wildcard imports always (agents/CODE_STYLE.md:19); Checkstyle wildcard-imports requires collapsing two imports from one package. -->
+        <exclude name="OnDemandImport"/>
         <exclude name="AvoidReassigningParameters"/>
         <exclude name="UnitTestContainsTooManyAsserts"/>
         <exclude name="UnitTestShouldIncludeAssert"/>
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
-        <exclude name="JUnit5TestShouldBePackagePrivate"/>
+        <exclude name="JUnitJupiterTestShouldBePackagePrivate"/>
         <exclude name="ImplicitFunctionalInterface"/>
     </rule>
 
@@ -45,7 +49,7 @@
     <rule ref="category/java/codestyle.xml/UnnecessaryConstructor"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryFullyQualifiedName"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
-    <rule ref="category/java/codestyle.xml/UnnecessaryLocalBeforeReturn"/>
+    <rule ref="category/java/codestyle.xml/VariableCanBeInlined"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryModifier"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryReturn"/>
     <rule ref="category/java/codestyle.xml/UselessParentheses"/>

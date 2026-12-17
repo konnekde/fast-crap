@@ -7,12 +7,12 @@ import javax.xml.stream.*;
 /** Opens an XML coverage report with the DTD ignored and no entity expanded, so nothing is fetched or read. */
 public final class SecureXml {
 
-    private static final XMLInputFactory FACTORY = factory();
+    private static final XMLInputFactory FACTORY = newFactory();
 
     private SecureXml() {
     }
 
-    private static XMLInputFactory factory() {
+    private static XMLInputFactory newFactory() {
         final XMLInputFactory factory = XMLInputFactory.newFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);

@@ -56,9 +56,6 @@ public final class CommandRun {
         } catch (ReportNotWritten e) {
             err.println(e.getMessage());
             return 2;
-        } catch (RuntimeException e) {
-            err.println("fast-crap: internal error: " + e);
-            return 2;
         }
     }
 }

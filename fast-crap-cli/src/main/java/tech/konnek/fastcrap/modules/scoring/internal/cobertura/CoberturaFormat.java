@@ -38,7 +38,7 @@ public final class CoberturaFormat implements CoverageReader {
                 xml.close();
             }
         } catch (XMLStreamException e) {
-            throw new UnreadableReport(e.getMessage());
+            throw new UnreadableReport(e.getMessage(), e);
         }
     }
 
@@ -83,7 +83,7 @@ public final class CoberturaFormat implements CoverageReader {
 
         private final Map<Path, Collected> byFile = new LinkedHashMap<>();
 
-        private Collected current;
+        private Optional<Collected> current = Optional.empty();
 
         private boolean inMethod;
 
@@ -96,7 +96,8 @@ public final class CoberturaFormat implements CoverageReader {
         void started(XMLStreamReader xml) throws XMLStreamException, UnreadableReport {
             switch (xml.getLocalName()) {
                 case "source" -> sources.add(xml.getElementText());
-                case CLASS -> current = byFile.computeIfAbsent(located(filename(xml)), file -> new Collected());
+                case CLASS -> current = Optional.of(
+                        byFile.computeIfAbsent(located(filename(xml)), file -> new Collected()));
                 case METHOD -> {
                     inMethod = true;
                     callRead = false;
@@ -108,7 +109,7 @@ public final class CoberturaFormat implements CoverageReader {
 
         void ended(XMLStreamReader xml) {
             switch (xml.getLocalName()) {
-                case CLASS -> current = null;
+                case CLASS -> current = Optional.empty();
                 case METHOD -> inMethod = false;
                 default -> { }
             }
@@ -119,16 +120,15 @@ public final class CoberturaFormat implements CoverageReader {
         }
 
         private void line(XMLStreamReader xml) throws UnreadableReport {
-            if (current == null) {
-                throw new UnreadableReport("a line element is outside a class");
-            }
+            final Collected open = current.orElseThrow(
+                    () -> new UnreadableReport("a line element is outside a class"));
             final Position at = new Position((int) counted(xml, "number", 1, Integer.MAX_VALUE, "a line number"), 0);
             final long hits = counted(xml, "hits", 0, Long.MAX_VALUE, "a count");
             if (!inMethod) {
-                current.statements.merge(at, hits, Math::max);
-                current.addBranches(branches(xml, at));
+                open.statements.merge(at, hits, Math::max);
+                open.addBranches(branches(xml, at));
             } else if (!callRead) {
-                current.calls.merge(at, hits, Math::max);
+                open.calls.merge(at, hits, Math::max);
                 callRead = true;
             }
         }

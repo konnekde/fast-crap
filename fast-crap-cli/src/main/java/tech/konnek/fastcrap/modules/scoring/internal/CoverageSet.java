@@ -5,16 +5,16 @@ import java.util.*;
 
 final class CoverageSet {
 
-    private final Map<Path, FileCoverage> files = new LinkedHashMap<>();
+    private final Map<Path, FileCoverage> byPath = new LinkedHashMap<>();
 
     void add(List<FileCoverage> found) {
         for (FileCoverage file : found) {
-            files.merge(file.file(), file, CoverageSet::sum);
+            byPath.merge(file.file(), file, CoverageSet::sum);
         }
     }
 
     Collection<FileCoverage> files() {
-        return files.values();
+        return byPath.values();
     }
 
     private static FileCoverage sum(FileCoverage first, FileCoverage second) {

@@ -47,8 +47,8 @@ final class JavacPatterns {
 
     private static Stream<AbstractInsnNode> hashSwitchBlock(AbstractInsnNode hashSwitch, LabelNode end) {
         return Stream.concat(Stream.of(hashSwitch),
-                Stream.iterate(hashSwitch.getNext(), node -> node != null && node != end, AbstractInsnNode::getNext)
-                        .filter(JavacPatterns::followsStringEquals));
+                Stream.iterate(hashSwitch.getNext(), node -> node != null && !node.equals(end),
+                        AbstractInsnNode::getNext).filter(JavacPatterns::followsStringEquals));
     }
 
     private static Stream<AbstractInsnNode> resourceCloseGuard(AbstractInsnNode instruction) {

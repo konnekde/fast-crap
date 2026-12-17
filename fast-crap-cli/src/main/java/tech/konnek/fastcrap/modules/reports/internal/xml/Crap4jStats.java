@@ -20,7 +20,7 @@ record Crap4jStats(double totalCrap, double average, double median, double stdDe
         return new Crap4jStats(total, average, median(crap), Math.sqrt(variance), histogram);
     }
 
-    private static double median(double[] sorted) {
+    private static double median(double... sorted) {
         final int middle = sorted.length / 2;
         if (sorted.length % 2 == 0) {
             return (sorted[middle - 1] + sorted[middle]) / 2;

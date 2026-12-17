@@ -1,8 +1,6 @@
 package tech.konnek.fastcrap.modules.scoring;
 
 import tech.konnek.fastcrap.ScoreRows;
-import tech.konnek.fastcrap.modules.scoring.internal.*;
-import tech.konnek.fastcrap.modules.scoring.internal.typescript.*;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,19 +8,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
 
 import java.nio.file.*;
-import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.CountDownLatch;
 import java.util.stream.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static tech.konnek.fastcrap.modules.scoring.CoberturaXml.*;
 import static tech.konnek.fastcrap.modules.scoring.PhpProject.*;
+import static tech.konnek.fastcrap.modules.scoring.SourceScoringSupport.*;
 
 class SourceCrapScoringTest {
-
-    private static final String NAMED = "/does-not-exist/app";
 
     private static final String TWO_STATEMENTS = """
             <?php
@@ -609,6 +604,7 @@ class SourceCrapScoringTest {
                 () -> PhpProject.at(dir).scoreReports(30.0, report));
 
         assertEquals("fast-crap: cannot read " + report + " (" + report + ")", refusal.getMessage());
+        assertNotNull(refusal.getCause());
     }
 
     @Test
@@ -653,13 +649,7 @@ class SourceCrapScoringTest {
     void the_named_path_resolves_to(String label, String named, List<String> roots, Map<String, String> files,
             String method, String resolved, @TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.at(dir);
-        for (Map.Entry<String, String> file : files.entrySet()) {
-            if (file.getKey().endsWith("/")) {
-                Files.createDirectories(dir.resolve(file.getKey()));
-            } else {
-                project.file(file.getKey(), phpClassWith(file.getValue()));
-            }
-        }
+        layOut(project, dir, files);
         final Path report = project.cloverNamed(underDir(dir, named), stmt(4, 1), method(4, "x", 1)).writeReport();
 
         final ScoringResult result = project.scoreReportsFrom(roots.stream().map(root -> Path.of(underDir(dir, root)))
@@ -667,6 +657,16 @@ class SourceCrapScoringTest {
 
         assertEquals(Stream.of("App\\A::" + method, underDir(dir, resolved) + "$closure@6").sorted().toList(),
                 result.scores().stream().map(score -> score.id().displayName()).sorted().toList());
+    }
+
+    private static void layOut(PhpProject project, Path dir, Map<String, String> files) throws Exception {
+        for (Map.Entry<String, String> file : files.entrySet()) {
+            if (file.getKey().endsWith("/")) {
+                Files.createDirectories(dir.resolve(file.getKey()));
+            } else {
+                project.file(file.getKey(), phpClassWith(file.getValue()));
+            }
+        }
     }
 
     static Stream<Arguments> resolutions() {
@@ -918,334 +918,4 @@ class SourceCrapScoringTest {
                 result.warnings());
     }
 
-    @Test
-    void a_parse_over_the_budget_is_one_not_parsed_row(@TempDir Path dir) throws Exception {
-        final String path = dir.toAbsolutePath() + "/src/big.js";
-        final String source = IntStream.range(0, 20_000).mapToObj(i -> "function f" + i + "() { return " + i + "; }\n")
-                .collect(Collectors.joining());
-        final IstanbulProject project = IstanbulProject.at(dir).file("src/big.js", source)
-                .istanbul(IstanbulProject.stmt(1, 17, 1), IstanbulProject.call(1, 9, 1));
-
-        final ScoringResult result = project.scoreReportsWithin(Duration.ZERO, 5.0, project.writeReport());
-
-        assertEquals(List.of(path + " (not parsed)"),
-                result.scores().stream().map(score -> score.id().displayName()).toList());
-        assertEquals(List.of("fast-crap: cannot parse " + path + ":1:1 (took longer than 0 s); scored as 10 x the "
-                + "threshold -- exclude it with --exclude"), result.warnings());
-    }
-
-    @Test
-    @Timeout(30)
-    void a_parse_over_the_budget_is_stopped(@TempDir Path dir) throws Exception {
-        IstanbulProject.at(dir.resolve("warm")).file("src/one.js", IstanbulProject.THIN_SOURCE)
-                .istanbul(IstanbulProject.THIN_COVERAGE).score(30.0);
-        final String source = IntStream.range(0, 20_000).mapToObj(i -> "function f" + i + "() { return " + i + "; }\n")
-                .collect(Collectors.joining());
-        final IstanbulProject project = IstanbulProject.at(dir).file("src/big.js", source)
-                .istanbul(IstanbulProject.stmt(1, 17, 1), IstanbulProject.call(1, 9, 1));
-        final Set<Thread> before = parserThreads();
-
-        project.scoreReportsWithin(Duration.ofMillis(200), 5.0, project.writeReport());
-
-        assertNoParserStillRunningSince(before, PARSER_STOPS_WITHIN);
-    }
-
-    private static final Duration PARSER_STOPS_WITHIN = Duration.ofSeconds(3);
-
-    private static final int PREDICTION_DEPTH = 10;
-
-    private static final int LINES_THE_LEXER_NEEDS_SECONDS_FOR = 550_000;
-
-    @Test
-    @Timeout(30)
-    void the_budget_stops_the_parse_phase(@TempDir Path dir) throws Exception {
-        final String path = dir.toAbsolutePath() + "/src/big.ts";
-        final String source = "const x = a\n[b] = function () {\n"
-                + "subscribe({ next: (v) => {\n".repeat(PREDICTION_DEPTH) + "x();\n"
-                + "} });\n".repeat(PREDICTION_DEPTH) + "};\n";
-        final IstanbulProject project = IstanbulProject.at(dir).file("src/big.ts", source)
-                .istanbul(IstanbulProject.stmt(1, 17, 1), IstanbulProject.call(1, 9, 1));
-        final Set<Thread> before = parserThreads();
-
-        final ScoringResult result = project.scoreReportsWithin(Duration.ofMillis(200), 5.0, project.writeReport());
-
-        assertEquals(List.of(path + " (not parsed)"),
-                result.scores().stream().map(score -> score.id().displayName()).toList());
-        assertEquals(List.of("fast-crap: cannot parse " + path + ":1:1 (took longer than 0 s); scored as 10 x the "
-                + "threshold -- exclude it with --exclude"), result.warnings());
-        assertNoParserStillRunningSince(before, PARSER_STOPS_WITHIN);
-    }
-
-    @Test
-    @Timeout(30)
-    void the_budget_stops_lexing(@TempDir Path dir) throws Exception {
-        final String path = dir.toAbsolutePath() + "/src/big.ts";
-        final IstanbulProject project = IstanbulProject.at(dir)
-                .file("src/big.ts", "a / b / c;\n".repeat(LINES_THE_LEXER_NEEDS_SECONDS_FOR))
-                .istanbul(IstanbulProject.stmt(1, 17, 1));
-        final Set<Thread> before = parserThreads();
-
-        final ScoringResult result = project.scoreReportsWithin(Duration.ofMillis(50), 5.0, project.writeReport());
-
-        assertEquals(List.of(path + " (not parsed)"),
-                result.scores().stream().map(score -> score.id().displayName()).toList());
-        assertEquals(List.of("fast-crap: cannot parse " + path + ":1:1 (took longer than 0 s); scored as 10 x the "
-                + "threshold -- exclude it with --exclude"), result.warnings());
-        assertNoParserStillRunningSince(before, Duration.ofMillis(500));
-    }
-
-    private static void assertNoParserStillRunningSince(Set<Thread> before, Duration within)
-            throws InterruptedException {
-        final Set<Thread> started = parserThreads();
-        started.removeAll(before);
-        for (Thread parser : started) {
-            parser.join(within.toMillis());
-            assertFalse(parser.isAlive());
-        }
-    }
-
-    static final class InMemoryFunctionLister implements FunctionLister {
-
-        private final FunctionLister typescript = new TypeScriptFunctions(Duration.ofSeconds(10));
-
-        private final String misbehavingFile;
-
-        private final Misbehaviour misbehaviour;
-
-        InMemoryFunctionLister(String misbehavingFile, Misbehaviour misbehaviour) {
-            this.misbehavingFile = misbehavingFile;
-            this.misbehaviour = misbehaviour;
-        }
-
-        @FunctionalInterface
-        interface Misbehaviour {
-
-            List<SourceFunction> listing(String path, String text) throws UnparseableSource;
-        }
-
-        @Override
-        public boolean reads(String path) {
-            return typescript.reads(path);
-        }
-
-        @Override
-        public boolean generated(String path, String text) throws UnparseableSource {
-            return typescript.generated(path, text);
-        }
-
-        @Override
-        public List<SourceFunction> functions(String path, String text) throws UnparseableSource {
-            return path.endsWith(misbehavingFile) ? misbehaviour.listing(path, text) : typescript.functions(path, text);
-        }
-    }
-
-    private static IstanbulProject typescriptFilesNamed(Path dir, String file) throws Exception {
-        return IstanbulProject.at(dir)
-                .file(file, IstanbulProject.THIN_TYPESCRIPT_SOURCE).istanbul(IstanbulProject.THIN_TYPESCRIPT_COVERAGE)
-                .file("src/one.ts", IstanbulProject.THIN_TYPESCRIPT_SOURCE)
-                .istanbul(IstanbulProject.THIN_TYPESCRIPT_COVERAGE);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("misbehaviours")
-    @Timeout(30)
-    void a_file_the_lister_cannot_finish_is_one_not_parsed_row_and_the_other_files_are_scored(String label,
-            InMemoryFunctionLister.Misbehaviour misbehaviour, String reason, @TempDir Path dir) throws Exception {
-        final String bad = dir.toAbsolutePath() + "/src/bad.ts";
-        final IstanbulProject project = typescriptFilesNamed(dir, "src/bad.ts");
-
-        final ScoringResult result = project.scoreReportsThrough(new InMemoryFunctionLister("src/bad.ts",
-                misbehaviour), 5.0, project.writeReport());
-
-        assertEquals(List.of(bad + " (not parsed)", dir.toAbsolutePath() + "/src/one.ts#one"),
-                result.scores().stream().map(score -> score.id().displayName()).toList());
-        assertEquals(1.0, ScoreRows.row(result, dir.toAbsolutePath() + "/src/one.ts#one").coverage());
-        assertEquals(List.of("fast-crap: cannot parse " + bad + ":1:1 (" + reason + "); scored as 10 x the "
-                + "threshold -- exclude it with --exclude"), result.warnings());
-    }
-
-    static Stream<Arguments> misbehaviours() {
-        final Parsing<TypeScriptParser> blocked = new Parsing<>(TypeScriptLexer::new, TypeScriptParser::new,
-                TypeScriptParser::program, token -> 0, Duration.ofMillis(100));
-        return Stream.of(
-                Arguments.of("a lister that crashes", (InMemoryFunctionLister.Misbehaviour) (path, text) -> {
-                    throw new IllegalStateException("boom");
-                }, "internal error: java.lang.IllegalStateException: boom"),
-                Arguments.of("a lister that blocks past the budget",
-                        (InMemoryFunctionLister.Misbehaviour) (path, text) ->
-                                blocked.run(path, text, tree -> neverFinishes()),
-                        "took longer than 0 s"));
-    }
-
-    private static List<SourceFunction> neverFinishes() {
-        try {
-            new CountDownLatch(1).await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        return List.of();
-    }
-
-    private static Set<Thread> parserThreads() {
-        return Thread.getAllStackTraces().keySet().stream().filter(thread -> "source-parser".equals(thread.getName()))
-                .collect(Collectors.toSet());
-    }
-
-    private static final String GO_SOURCE = "<?php\nnamespace App;\nclass B {\n    function go() { return 1; }\n}\n";
-
-    private static ClassFilter excluding(String... globs) {
-        return new ClassFilter(List.of(), List.of(globs));
-    }
-
-    private static List<String> names(ScoringResult result) {
-        return result.scores().stream().map(score -> score.id().displayName()).toList();
-    }
-
-    @Test
-    void an_excluded_file_gives_no_row(@TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).file("src/B.php", GO_SOURCE)
-                .clover(method(4, "go", 1), stmt(4, 1));
-
-        final ScoringResult result = project.scoreReportsFiltered(excluding(dir + "/src/B.php"), 30.0,
-                project.writeReport());
-
-        assertEquals(List.of("App\\A::run"), names(result));
-    }
-
-    @Test
-    void an_excluded_file_is_not_parsed(@TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new))
-                .file("src/Broken.php", "<?php\n$abcd = ;\n").clover(stmt(2, 0));
-
-        final ScoringResult result = project.scoreReportsFiltered(excluding(dir + "/src/Broken.php"), 30.0,
-                project.writeReport());
-
-        assertEquals(List.of("App\\A::run"), names(result));
-        assertEquals(List.of(), result.warnings());
-    }
-
-    @Test
-    void an_excluded_file_is_not_read(@TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).file("src/B.php", GO_SOURCE)
-                .clover(method(4, "go", 1), stmt(4, 1));
-        final Path unreadable = dir.resolve("src/B.php");
-        Files.setPosixFilePermissions(unreadable, Set.of());
-        assumeFalse(Files.isReadable(unreadable));
-
-        final ScoringResult result = project.scoreReportsFiltered(excluding(dir + "/src/B.php"), 30.0,
-                project.writeReport());
-
-        assertEquals(List.of("App\\A::run"), names(result));
-    }
-
-    @Test
-    void an_excluded_file_that_exists_nowhere_gives_no_error(@TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new))
-                .cloverNamed(NAMED + "/src/gen/A.php", stmt(4, 1));
-
-        final ScoringResult result = project.scoreReportsFiltered(excluding("**/gen/**"), 30.0,
-                project.writeReport());
-
-        assertEquals(List.of("App\\A::run"), names(result));
-        assertEquals(List.of(), result.warnings());
-    }
-
-    @Test
-    void a_file_that_exists_nowhere_is_matched_on_the_path_the_report_names(@TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new))
-                .cloverNamed(NAMED + "/src/gen/A.php", stmt(4, 1));
-        final Path report = project.writeReport();
-
-        final InvalidInput refusal = assertThrows(InvalidInput.class,
-                () -> project.scoreReportsFiltered(excluding("src/gen/**"), 30.0, report));
-
-        assertEquals("fast-crap: " + report + " names " + NAMED + "/src/gen/A.php, which does not exist; give "
-                + "--sources <dir> when the tests ran elsewhere", refusal.getMessage());
-    }
-
-    @Test
-    void an_excluded_file_of_another_extension_is_not_skipped_with_a_warning(@TempDir Path dir) throws Exception {
-        final String vue = dir.toAbsolutePath() + "/src/App.vue";
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(vue, stmt(1, 1));
-        final Path report = project.writeReport();
-
-        assertEquals(List.of(), project.scoreReportsFiltered(excluding("**/*.vue"), 30.0, report).warnings());
-        assertEquals(List.of(skipped(vue)), project.scoreReportsFiltered(excluding(), 30.0, report).warnings());
-    }
-
-    @Test
-    void a_cobertura_report_is_filtered_on_the_joined_path(@TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .file("src/B.php", GO_SOURCE)
-                .cobertura(coberturaClass("src/A.php", coberturaMethod("run", hit(4, 1)), hit(4, 1)),
-                        coberturaClass("src/B.php", coberturaMethod("go", hit(4, 1)), hit(4, 1)));
-        final Path report = project.writeCobertura();
-
-        final ScoringResult result = project.scoreReportsFiltered(excluding(dir + "/src/B.php"), 30.0, report);
-
-        assertEquals(List.of("App\\A::run"), names(result));
-        assertEquals(List.of(lineCoverageWarning(report)), result.warnings());
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("everythingLeftOut")
-    void everything_left_out_is_the_no_functions_error_with_the_warnings_so_far(String label, String first,
-            String second, ClassFilter filter, @TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).file("src/A.php", first).clover(stmt(1, 1))
-                .file("src/B.php", second).clover(stmt(1, 1))
-                .cobertura(coberturaClass("src/A.php", "", hit(1, 1)), coberturaClass("src/B.php", "", hit(1, 1)));
-        final Path clover = project.writeReport();
-        final Path cobertura = project.writeCobertura();
-
-        final InvalidInput fromClover = assertThrows(InvalidInput.class,
-                () -> project.scoreReportsFiltered(filter, 30.0, clover));
-        final InvalidInput fromCobertura = assertThrows(InvalidInput.class,
-                () -> project.scoreReportsFiltered(filter, 30.0, cobertura));
-
-        assertEquals("fast-crap: no functions to score in " + clover, fromClover.getMessage());
-        assertEquals(List.of(), fromClover.warnings());
-        assertEquals("fast-crap: no functions to score in " + cobertura, fromCobertura.getMessage());
-        assertEquals(List.of(lineCoverageWarning(cobertura)), fromCobertura.warnings());
-    }
-
-    static Stream<Arguments> everythingLeftOut() {
-        final String generated = PhpProject.THIN_SOURCE.replace("<?php\n", "<?php\n/** @generated */\n");
-        final String generatedSibling = GO_SOURCE.replace("<?php\n", "<?php\n/** @generated */\n");
-        return Stream.of(
-                Arguments.of("every file excluded", PhpProject.THIN_SOURCE, GO_SOURCE, excluding("**/src/**")),
-                Arguments.of("an include that matches nothing", PhpProject.THIN_SOURCE, GO_SOURCE,
-                        new ClassFilter(List.of("**/nothing/**"), List.of())),
-                Arguments.of("every file generated", generated, generatedSibling, excluding()),
-                Arguments.of("one file excluded and one generated", generated, GO_SOURCE, excluding("**/B.php")));
-    }
-
-    private static String skipped(String path) {
-        return "fast-crap: skipped " + path + " -- not a PHP, JavaScript or TypeScript file";
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("filtersOnTheRelativePath")
-    void a_row_is_named_and_filtered_relative_to_the_base_directory(String label, List<String> includes,
-            @TempDir Path dir) throws Exception {
-        final PhpProject project = PhpProject.at(dir).base(dir)
-                .file("src/A.php", "<?php\n$f = function () { return 1; };\n").clover();
-
-        final ScoringResult result = project.scoreReportsFiltered(new ClassFilter(includes, List.of()), 30.0,
-                project.writeReport());
-
-        assertEquals(List.of("src/A.php$closure@2"),
-                result.scores().stream().map(score -> score.id().displayName()).toList());
-    }
-
-    static Stream<Arguments> filtersOnTheRelativePath() {
-        return Stream.of(
-                Arguments.of("no filter", List.of()),
-                Arguments.of("a glob on the path relative to the base", List.of("src/**")));
-    }
 }

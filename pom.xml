@@ -396,6 +396,11 @@
             <targetJdk>${maven.compiler.release}</targetJdk>
             <printFailingErrors>true</printFailingErrors>
             <failOnViolation>true</failOnViolation>
+            <includeTests>true</includeTests>
+            <rulesets>
+              <ruleset>${maven.multiModuleProjectDirectory}/pmd-ruleset.xml</ruleset>
+              <ruleset>${maven.multiModuleProjectDirectory}/pmd-ruleset-tests.xml</ruleset>
+            </rulesets>
             <excludes>
               <exclude>**/scoring/internal/php/PhpLexer.java</exclude>
               <exclude>**/scoring/internal/php/PhpParser.java</exclude>
@@ -413,33 +418,11 @@
           </configuration>
           <executions>
             <execution>
-              <id>pmd-main</id>
+              <id>pmd-check</id>
               <phase>verify</phase>
               <goals>
                 <goal>check</goal>
               </goals>
-              <configuration>
-                <rulesets>
-                  <ruleset>${maven.multiModuleProjectDirectory}/pmd-ruleset.xml</ruleset>
-                </rulesets>
-                <includeTests>false</includeTests>
-              </configuration>
-            </execution>
-            <execution>
-              <id>pmd-tests</id>
-              <phase>verify</phase>
-              <goals>
-                <goal>check</goal>
-              </goals>
-              <configuration>
-                <rulesets>
-                  <ruleset>${maven.multiModuleProjectDirectory}/pmd-ruleset-tests.xml</ruleset>
-                </rulesets>
-                <includeTests>true</includeTests>
-                <excludeRoots>
-                  <excludeRoot>${project.build.sourceDirectory}</excludeRoot>
-                </excludeRoots>
-              </configuration>
             </execution>
           </executions>
           <dependencies>

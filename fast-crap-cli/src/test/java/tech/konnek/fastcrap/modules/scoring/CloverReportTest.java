@@ -231,7 +231,7 @@ class CloverReportTest {
 
         final InvalidInput refusal = refused(dir, report);
 
-        assertEquals(true, refusal.getMessage().startsWith("fast-crap: cannot read "));
+        assertTrue(refusal.getMessage().startsWith("fast-crap: cannot read "));
         assertFalse(refusal.getMessage().contains("TOP-SECRET-TEXT"));
     }
 
@@ -255,17 +255,19 @@ class CloverReportTest {
                 + "<!ENTITY lol3 \"&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;\">]>"
                 + "<coverage><project><file name=\"&lol3;\"></file></project></coverage>";
 
-        assertEquals(true, refused(dir, report).getMessage().startsWith("fast-crap: cannot read "));
+        assertTrue(refused(dir, report).getMessage().startsWith("fast-crap: cannot read "));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("truncatedReports")
     void a_truncated_report_is_a_read_error_with_its_cause(String label, String report, @TempDir Path dir)
             throws Exception {
-        final String message = refused(dir, report).getMessage();
+        final InvalidInput refusal = refused(dir, report);
+        final String message = refusal.getMessage();
 
         assertTrue(message.startsWith("fast-crap: cannot read " + dir.resolve("build/clover.xml") + " ("), message);
         assertTrue(message.endsWith(")"), message);
+        assertNotNull(refusal.getCause());
     }
 
     static Stream<Arguments> truncatedReports() {

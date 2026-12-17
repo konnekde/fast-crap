@@ -11,7 +11,7 @@ class InMemoryReports implements Reports {
 
     private final Optional<ReportNotWritten> failure;
 
-    private final List<ReportFiles> written = new ArrayList<>();
+    private final List<ReportFiles> saved = new ArrayList<>();
 
     InMemoryReports(List<String> lines) {
         this(lines, Optional.empty());
@@ -27,7 +27,7 @@ class InMemoryReports implements Reports {
     }
 
     List<ReportFiles> written() {
-        return written;
+        return saved;
     }
 
     @Override
@@ -40,6 +40,6 @@ class InMemoryReports implements Reports {
         if (failure.isPresent()) {
             throw failure.get();
         }
-        written.add(files);
+        saved.add(files);
     }
 }

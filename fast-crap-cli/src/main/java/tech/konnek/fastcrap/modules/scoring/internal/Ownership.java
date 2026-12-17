@@ -48,7 +48,7 @@ final class Ownership {
     }
 
     private static boolean nests(SourceFunction inner, SourceFunction outer) {
-        return inner != outer && outer.start().compareTo(inner.start()) <= 0
+        return !inner.equals(outer) && outer.start().compareTo(inner.start()) <= 0
                 && inner.end().compareTo(outer.end()) <= 0;
     }
 }

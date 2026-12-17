@@ -33,8 +33,17 @@ class InvalidInputTest {
 
     private String refusalMessage(List<Path> classLocations, List<Path> execFiles, ClassFilter filter,
                                   CoverageKind kind) {
+        return refused(classLocations, execFiles, filter, kind).getMessage();
+    }
+
+    private InvalidInput refused(List<Path> classLocations, List<Path> execFiles) {
+        return refused(classLocations, execFiles, NO_FILTER, CoverageKind.INSTRUCTION);
+    }
+
+    private InvalidInput refused(List<Path> classLocations, List<Path> execFiles, ClassFilter filter,
+                                 CoverageKind kind) {
         return assertThrows(InvalidInput.class, () -> ScoringFactory.scoring().score(
-                new ScoringRequest(classLocations, execFiles, 30.0, kind, filter))).getMessage();
+                new ScoringRequest(classLocations, execFiles, 30.0, kind, filter)));
     }
 
     @Test
@@ -69,6 +78,7 @@ class InvalidInputTest {
         assertEquals("fast-crap: " + exec + " is not a JaCoCo coverage file this release reads "
                 + "(Invalid execution data file.)",
                 refusalMessage(List.of(classes), List.of(exec)));
+        assertNotNull(refused(List.of(classes), List.of(exec)).getCause());
     }
 
     @Test
@@ -224,7 +234,7 @@ class InvalidInputTest {
         "a garbage class file|not a class file|it does not start with the class file magic number"})
     void a_class_file_that_cannot_be_read_is_refused(String label, String content, String reason) throws Exception {
         final Path broken = Files.write(Files.createDirectories(dir.resolve("broken")).resolve("Broken.class"),
-                content == null ? new byte[0] : content.getBytes(StandardCharsets.UTF_8));
+                Optional.ofNullable(content).map(text -> text.getBytes(StandardCharsets.UTF_8)).orElse(new byte[0]));
 
         assertEquals("fast-crap: " + broken + " is not a readable class file (" + reason + ")",
                 refusalMessage(List.of(broken.getParent()), List.of()));
@@ -237,6 +247,7 @@ class InvalidInputTest {
 
         assertEquals("fast-crap: " + file + " is not a readable class file (it is truncated or corrupt)",
                 refusalMessage(List.of(classes), List.of()));
+        assertNotNull(refused(List.of(classes), List.of()).getCause());
     }
 
     @Test

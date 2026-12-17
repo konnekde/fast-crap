@@ -27,7 +27,7 @@ public final class CloverFormat implements CoverageReader {
                 xml.close();
             }
         } catch (XMLStreamException | NumberFormatException e) {
-            throw new UnreadableReport(e.getMessage());
+            throw new UnreadableReport(e.getMessage(), e);
         }
     }
 
@@ -47,24 +47,24 @@ public final class CloverFormat implements CoverageReader {
     private static List<FileCoverage> files(XMLStreamReader xml, Path base)
             throws XMLStreamException, UnreadableReport {
         final Map<Path, Collected> byFile = new LinkedHashMap<>();
-        Collected current = null;
+        Optional<Collected> current = Optional.empty();
         while (xml.hasNext()) {
             final int event = xml.next();
             if (event == XMLStreamConstants.START_ELEMENT) {
                 current = started(xml, byFile, current, base);
             } else if (event == XMLStreamConstants.END_ELEMENT && FILE.equals(xml.getLocalName())) {
-                current = null;
+                current = Optional.empty();
             }
         }
         return byFile.entrySet().stream().map(entry -> entry.getValue().coverage(entry.getKey())).toList();
     }
 
-    private static Collected started(XMLStreamReader xml, Map<Path, Collected> byFile, Collected current, Path base)
-            throws UnreadableReport {
+    private static Optional<Collected> started(XMLStreamReader xml, Map<Path, Collected> byFile,
+            Optional<Collected> current, Path base) throws UnreadableReport {
         return switch (xml.getLocalName()) {
-            case FILE -> byFile.computeIfAbsent(named(xml, base), name -> new Collected());
+            case FILE -> Optional.of(byFile.computeIfAbsent(named(xml, base), name -> new Collected()));
             case "line" -> {
-                current.add(xml);
+                current.orElseThrow().add(xml);
                 yield current;
             }
             default -> current;

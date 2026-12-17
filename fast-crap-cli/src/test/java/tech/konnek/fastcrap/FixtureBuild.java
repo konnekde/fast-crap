@@ -26,15 +26,15 @@ public final class FixtureBuild {
 
     private static final ClassFilter NO_FILTER = new ClassFilter(List.of(), List.of());
 
-    private final Path classes;
+    private final Path classDir;
 
     private static final Path AGENT = extractedAgent();
 
-    private final Path exec;
+    private final Path execFile;
 
     private FixtureBuild(Path classes, Path exec) {
-        this.classes = classes;
-        this.exec = exec;
+        this.classDir = classes;
+        this.execFile = exec;
     }
 
     public static FixtureBuild compile(Path dir, String... sources) throws Exception {
@@ -96,8 +96,8 @@ public final class FixtureBuild {
     public FixtureBuild run(String className, String methodName, Object... arguments) throws Exception {
         final Process child = new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-javaagent:%s=destfile=%s,excludes=%s".formatted(AGENT, exec, FixtureRun.class.getName()),
-                "-cp", classes + File.pathSeparator + runnerLocation(),
+                "-javaagent:%s=destfile=%s,excludes=%s".formatted(AGENT, execFile, FixtureRun.class.getName()),
+                "-cp", classDir + File.pathSeparator + runnerLocation(),
                 FixtureRun.class.getName(), className, methodName)
                 .redirectErrorStream(true).start();
         try (ObjectOutputStream stdin = new ObjectOutputStream(child.getOutputStream())) {
@@ -127,16 +127,16 @@ public final class FixtureBuild {
     }
 
     public Path classes() {
-        return classes;
+        return classDir;
     }
 
     public Path exec() throws IOException {
-        if (Files.notExists(exec)) {
-            try (OutputStream out = Files.newOutputStream(exec)) {
+        if (Files.notExists(execFile)) {
+            try (OutputStream out = Files.newOutputStream(execFile)) {
                 new ExecutionDataWriter(out).flush();
             }
         }
-        return exec;
+        return execFile;
     }
 
     public ScoringResult score(double threshold) throws IOException, InvalidInput {
@@ -144,7 +144,7 @@ public final class FixtureBuild {
     }
 
     public ScoringResult score(double threshold, CoverageKind kind) throws IOException, InvalidInput {
-        return scoreTogether(List.of(classes), List.of(exec()), threshold, kind, NO_FILTER);
+        return scoreTogether(List.of(classDir), List.of(exec()), threshold, kind, NO_FILTER);
     }
 
     public ScoringResult scoreWithoutCoverage(double threshold) throws InvalidInput {
@@ -152,7 +152,7 @@ public final class FixtureBuild {
     }
 
     public ScoringResult scoreWithoutCoverage(double threshold, ClassFilter filter) throws InvalidInput {
-        return scoreTogether(List.of(classes), List.of(), threshold, filter);
+        return scoreTogether(List.of(classDir), List.of(), threshold, filter);
     }
 
     public static ScoringResult scoreTogether(List<Path> classLocations, List<Path> execFiles, double threshold)

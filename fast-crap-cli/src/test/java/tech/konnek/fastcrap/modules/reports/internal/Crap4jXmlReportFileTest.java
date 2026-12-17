@@ -1,11 +1,12 @@
 package tech.konnek.fastcrap.modules.reports.internal;
 
-import tech.konnek.fastcrap.GoldenFile;
+import tech.konnek.fastcrap.*;
 import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.reports.internal.xml.Crap4jXmlReportFile;
 import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
@@ -52,15 +53,12 @@ class Crap4jXmlReportFileTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("locales")
+    @ExtendWith(RestoresDefaultLocale.class)
     void the_result_renders_the_golden_file(String label, Locale locale, @TempDir Path dir) throws IOException {
         final Path file = dir.resolve("report.xml");
-        final Locale before = Locale.getDefault();
         Locale.setDefault(locale);
-        try {
-            reports.write(MOCK_UP_WITH_IDS, xmlTo(file));
-        } finally {
-            Locale.setDefault(before);
-        }
+
+        reports.write(MOCK_UP_WITH_IDS, xmlTo(file));
 
         assertEquals(GoldenFile.read("expected-crap4j.xml"), Files.readString(file, StandardCharsets.UTF_8));
     }

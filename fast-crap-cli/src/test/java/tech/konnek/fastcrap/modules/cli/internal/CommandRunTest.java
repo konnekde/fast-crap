@@ -5,6 +5,7 @@ import tech.konnek.fastcrap.modules.reports.*;
 import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
@@ -182,7 +183,7 @@ class CommandRunTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("mixedTargets")
     void a_coverage_report_mixed_with_classes_or_exec_is_refused_with_the_message_only(String label,
-            String[] flags) {
+            String... flags) {
         final InMemoryCrapScoring bytecode = new InMemoryCrapScoring(resultWithMethodsAboveTheThreshold(0));
         final InMemorySourceScoring source = new InMemorySourceScoring(resultWithMethodsAboveTheThreshold(0));
 
@@ -265,9 +266,8 @@ class CommandRunTest {
 
     @Test
     void the_warnings_of_a_refused_run_come_before_its_message() {
-        final InMemorySourceScoring refusing = new InMemorySourceScoring(() -> {
-            throw new InvalidInput("fast-crap: no functions to score in r.xml", List.of("fast-crap: a warning"));
-        });
+        final InMemorySourceScoring refusing = new InMemorySourceScoring(InMemoryCrapScoring.refusing(
+                new InvalidInput("fast-crap: no functions to score in r.xml", List.of("fast-crap: a warning"))));
 
         final int exit = run(refusing, "--coverage-report", "r.xml", "--threshold", "30");
 
@@ -305,14 +305,11 @@ class CommandRunTest {
     }
 
     @Test
+    @ExtendWith(RestoresDefaultLocale.class)
     void the_coverage_kind_is_read_ignoring_case_under_the_turkish_locale() {
-        final Locale before = Locale.getDefault();
         Locale.setDefault(Locale.forLanguageTag("tr"));
-        try {
-            assertEquals(List.of(CoverageKind.LINE), coverageKindsRequestedWith("--coverage", "line"));
-        } finally {
-            Locale.setDefault(before);
-        }
+
+        assertEquals(List.of(CoverageKind.LINE), coverageKindsRequestedWith("--coverage", "line"));
     }
 
     private List<CoverageKind> coverageKindsRequestedWith(String... flags) {
@@ -719,9 +716,8 @@ class CommandRunTest {
 
     @Test
     void an_input_error_prints_its_message_on_the_error_stream_and_exits_two() {
-        final int exit = run(new InMemoryCrapScoring(() -> {
-            throw new InvalidInput("fast-crap: no class files at build/clases");
-        }), ARGS);
+        final int exit = run(new InMemoryCrapScoring(InMemoryCrapScoring.refusing(
+                new InvalidInput("fast-crap: no class files at build/clases"))), ARGS);
 
         assertEquals(2, exit);
         assertEquals("fast-crap: no class files at build/clases%n".formatted(), err.toString(StandardCharsets.UTF_8));
@@ -729,14 +725,13 @@ class CommandRunTest {
     }
 
     @Test
-    void an_unexpected_exception_is_reported_as_an_internal_error_and_exits_two() {
-        final int exit = run(new InMemoryCrapScoring(() -> {
-            throw new IllegalStateException("boom");
-        }), ARGS);
+    void an_unexpected_exception_is_left_to_the_uncaught_exception_handler() {
+        final IllegalStateException boom = new IllegalStateException("boom");
 
-        assertEquals(2, exit);
-        assertEquals("fast-crap: internal error: java.lang.IllegalStateException: boom%n".formatted(),
-                err.toString(StandardCharsets.UTF_8));
+        final IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> run(new InMemoryCrapScoring(InMemoryCrapScoring.crashing(boom)), ARGS));
+
+        assertSame(boom, thrown);
         assertEquals("", out.toString(StandardCharsets.UTF_8));
     }
 
@@ -784,7 +779,7 @@ class CommandRunTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("argumentsThatNeedUsage")
-    void arguments_that_cannot_be_used_print_the_usage_and_exit_two(String label, String message, String[] args) {
+    void arguments_that_cannot_be_used_print_the_usage_and_exit_two(String label, String message, String... args) {
         final int exit = run(resultWithMethodsAboveTheThreshold(0), args);
 
         assertEquals(2, exit);

@@ -11,7 +11,7 @@ final class InMemorySourceScoring implements SourceScoring {
 
     private final InvalidInput refusal;
 
-    private final List<SourceScoringRequest> requests = new ArrayList<>();
+    private final List<SourceScoringRequest> received = new ArrayList<>();
 
     InMemorySourceScoring(ScoringResult result) {
         this.result = result;
@@ -24,12 +24,12 @@ final class InMemorySourceScoring implements SourceScoring {
     }
 
     List<SourceScoringRequest> requests() {
-        return requests;
+        return received;
     }
 
     @Override
     public ScoringResult score(SourceScoringRequest request) throws InvalidInput {
-        requests.add(request);
+        received.add(request);
         if (refusal != null) {
             throw refusal;
         }

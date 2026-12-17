@@ -8,4 +8,8 @@ public final class UnreadableReport extends Exception {
     public UnreadableReport(String cause) {
         super(cause);
     }
+
+    public UnreadableReport(String cause, Throwable underlying) {
+        super(cause, underlying);
+    }
 }

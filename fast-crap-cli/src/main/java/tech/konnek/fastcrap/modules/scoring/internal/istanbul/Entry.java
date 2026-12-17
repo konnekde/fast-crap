@@ -23,7 +23,7 @@ final class Entry {
 
     private static final String LINE = "line";
 
-    private static final Set<String> READ = Set.of(PATH, STATEMENT_MAP, "s", FN_MAP, "f", Branches.MAP,
+    private static final Set<String> UNIQUE_KEYS = Set.of(PATH, STATEMENT_MAP, "s", FN_MAP, "f", Branches.MAP,
             Branches.COUNTS);
 
     private final Path base;
@@ -50,7 +50,7 @@ final class Entry {
         while (json.nextToken() == JsonToken.FIELD_NAME) {
             final String name = json.currentName();
             json.nextToken();
-            if (READ.contains(name) && !seen.add(name)) {
+            if (UNIQUE_KEYS.contains(name) && !seen.add(name)) {
                 throw new IOException("an entry repeats the key " + name);
             }
             field(json, name);
@@ -181,7 +181,7 @@ final class Entry {
         while (json.nextToken() == JsonToken.FIELD_NAME) {
             final String name = json.currentName();
             json.nextToken();
-            if (name.equals(LINE)) {
+            if (LINE.equals(name)) {
                 line = json.getIntValue();
             } else {
                 json.skipChildren();

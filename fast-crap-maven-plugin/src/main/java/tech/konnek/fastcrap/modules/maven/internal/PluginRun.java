@@ -136,12 +136,10 @@ final class PluginRun {
     }
 
     private static CoverageKind coverage(String value) throws MojoExecutionException {
-        try {
-            return CoverageKind.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new MojoExecutionException(
-                    "fast-crap: coverage must be instruction, line or branch, got '" + value + "'");
-        }
+        final String name = value.toUpperCase(Locale.ROOT);
+        return Arrays.stream(CoverageKind.values()).filter(known -> known.name().equals(name)).findFirst()
+                .orElseThrow(() -> new MojoExecutionException(
+                        "fast-crap: coverage must be instruction, line or branch, got '" + value + "'"));
     }
 
     private static MissingCoverage validated(PluginSettings settings) throws MojoExecutionException {
@@ -170,14 +168,20 @@ final class PluginRun {
 
     private static ScoringResult scored(PluginSettings settings, Log log, Scoring scoring)
             throws MojoExecutionException {
+        final MojoExecutionException refused;
         try {
             final ScoringResult result = scoring.score();
             warn(settings, log, result.warnings());
             return result;
         } catch (InvalidInput e) {
             warn(settings, log, e.warnings());
-            throw new MojoExecutionException(relativized(settings, e.getMessage()));
+            refused = failure(settings, e.getMessage());
         }
+        throw refused;
+    }
+
+    private static MojoExecutionException failure(PluginSettings settings, String message) {
+        return new MojoExecutionException(relativized(settings, message));
     }
 
     private static void warn(PluginSettings settings, Log log, List<String> warnings) {
@@ -193,12 +197,14 @@ final class PluginRun {
                                 Log log) throws MojoExecutionException {
         final List<String> lines = reports.consoleLines(result, shownFiles(settings), mode);
         lines.forEach(log::info);
+        final MojoExecutionException notWritten;
         try {
             reports.write(result, files(settings));
+            return lines;
         } catch (ReportNotWritten e) {
-            throw new MojoExecutionException(relativized(settings, e.getMessage()));
+            notWritten = failure(settings, e.getMessage());
         }
-        return lines;
+        throw notWritten;
     }
 
     static ReportFiles files(PluginSettings settings) {

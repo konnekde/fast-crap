@@ -35,15 +35,15 @@ public final class FunctionScopes {
 
     private Frame frame;
 
-    private String classContainer;
+    private String enclosingClass;
 
-    private Assigned assigned;
+    private Optional<Assigned> assigned = Optional.empty();
 
     public FunctionScopes(String path, Consumer<ParseTree> visit) {
         this.path = path;
         this.visit = visit;
         this.frame = new Frame(path, "");
-        this.classContainer = path;
+        this.enclosingClass = path;
     }
 
     public List<SourceFunction> functions() {
@@ -55,7 +55,7 @@ public final class FunctionScopes {
     }
 
     public String classContainer() {
-        return classContainer;
+        return enclosingClass;
     }
 
     /** The container of something named {@code simple} in this file, as of a class or a namespace. */
@@ -82,20 +82,20 @@ public final class FunctionScopes {
 
     /** The name a class expression takes: its own, else what it is assigned to, else its line. */
     public String classSimple(ParserRuleContext own, ParserRuleContext ctx) {
-        final Assigned name = takeAssigned();
+        final Optional<Assigned> name = takeAssigned();
         if (own != null) {
             return own.getText();
         }
-        return name == null ? UNNAMED_CLASS + ctx.getStart().getLine() : name.simple();
+        return name.map(Assigned::simple).orElseGet(() -> UNNAMED_CLASS + ctx.getStart().getLine());
     }
 
     /** Reads {@code value}, which takes the name {@code simple} when it is {@code unnamed}. */
     public void named(String simple, boolean member, boolean unnamed, ParseTree value) {
         if (unnamed) {
-            assigned = new Assigned(simple, member);
+            assigned = Optional.of(new Assigned(simple, member));
         }
         visit.accept(value);
-        assigned = null;
+        assigned = Optional.empty();
     }
 
     /** Runs {@code body} in a fresh frame, so that what it counts is no function's; returns what it counted. */
@@ -110,25 +110,26 @@ public final class FunctionScopes {
 
     /** Reads a class static block: no function of its own, so what it counts is nobody's. */
     public Void inStaticBlock(ParseTree block) {
-        inFrame(classContainer, "static", () -> visit.accept(block));
+        inFrame(enclosingClass, "static", () -> visit.accept(block));
         return null;
     }
 
     public void inClass(String container, Runnable body) {
-        final String outer = classContainer;
-        classContainer = container;
+        final String outer = enclosingClass;
+        enclosingClass = container;
         body.run();
-        classContainer = outer;
+        enclosingClass = outer;
     }
 
     /** Reads a function that has no name of its own; returns null, what a visit returns. */
     public Void inUnnamedFunction(ParserRuleContext ctx, String kind, ParseTree parameters, ParseTree body) {
-        final Assigned name = takeAssigned();
-        if (name == null) {
+        final Optional<Assigned> taken = takeAssigned();
+        if (taken.isEmpty()) {
             return inFunction(ctx, frame.container, frame.name + kind + "@" + ctx.getStart().getLine(), parameters,
                     body);
         }
-        return name.member() ? inFunction(ctx, classContainer, name.simple(), parameters, body)
+        final Assigned name = taken.get();
+        return name.member() ? inFunction(ctx, enclosingClass, name.simple(), parameters, body)
                 : inFunction(ctx, frame.container, chained(name.simple()), parameters, body);
     }
 
@@ -145,9 +146,9 @@ public final class FunctionScopes {
     }
 
     /** The name the expression about to be read takes, if any; the next expression takes none. */
-    private Assigned takeAssigned() {
-        final Assigned taken = assigned;
-        assigned = null;
+    private Optional<Assigned> takeAssigned() {
+        final Optional<Assigned> taken = assigned;
+        assigned = Optional.empty();
         return taken;
     }
 

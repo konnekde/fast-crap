@@ -35,6 +35,40 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
 
     private static final Set<Integer> READONLY_MODIFIER = Set.of(TypeScriptParser.Readonly);
 
+    private static final Set<Integer> NAMES = Set.of(TypeScriptParser.Identifier, TypeScriptParser.Async,
+            TypeScriptParser.As, TypeScriptParser.From, TypeScriptParser.Yield, TypeScriptParser.Of,
+            TypeScriptParser.Satisfies, TypeScriptParser.Public, TypeScriptParser.Private,
+            TypeScriptParser.Protected, TypeScriptParser.Readonly, TypeScriptParser.Override);
+
+    private static final Set<Integer> MEMBER_NAME_STARTS = Set.of(TypeScriptParser.StringLiteral,
+            TypeScriptParser.DecimalLiteral, TypeScriptParser.HexIntegerLiteral, TypeScriptParser.OctalIntegerLiteral,
+            TypeScriptParser.OctalIntegerLiteral2, TypeScriptParser.BinaryIntegerLiteral,
+            TypeScriptParser.OpenBracket, TypeScriptParser.Hashtag);
+
+    private static final Set<Integer> TYPE_STARTS = Set.of(TypeScriptParser.Typeof, TypeScriptParser.Void,
+            TypeScriptParser.This, TypeScriptParser.NullLiteral, TypeScriptParser.BooleanLiteral,
+            TypeScriptParser.StringLiteral, TypeScriptParser.DecimalLiteral, TypeScriptParser.OpenParen,
+            TypeScriptParser.OpenBracket, TypeScriptParser.OpenBrace, TypeScriptParser.Minus, TypeScriptParser.New,
+            TypeScriptParser.Import, TypeScriptParser.BackTick);
+
+    private static final Set<Integer> BINARY_OPERATORS = Set.of(TypeScriptParser.As, TypeScriptParser.In,
+            TypeScriptParser.Instanceof, TypeScriptParser.And, TypeScriptParser.Or, TypeScriptParser.NullCoalesce,
+            TypeScriptParser.BitOr, TypeScriptParser.BitXOr, TypeScriptParser.BitAnd, TypeScriptParser.Equals_,
+            TypeScriptParser.NotEquals, TypeScriptParser.IdentityEquals, TypeScriptParser.IdentityNotEquals,
+            TypeScriptParser.LessThanEquals, TypeScriptParser.GreaterThanEquals,
+            TypeScriptParser.LeftShiftArithmetic, TypeScriptParser.Multiply, TypeScriptParser.Divide,
+            TypeScriptParser.Modulus, TypeScriptParser.Power, TypeScriptParser.QuestionMark,
+            TypeScriptParser.Assign);
+
+    private static final Set<Integer> EXPRESSION_STARTS = Set.of(TypeScriptParser.OpenParen,
+            TypeScriptParser.OpenBracket, TypeScriptParser.OpenBrace, TypeScriptParser.Not, TypeScriptParser.BitNot,
+            TypeScriptParser.PlusPlus, TypeScriptParser.MinusMinus, TypeScriptParser.Typeof, TypeScriptParser.Void,
+            TypeScriptParser.Delete, TypeScriptParser.New, TypeScriptParser.Function_, TypeScriptParser.Class,
+            TypeScriptParser.This, TypeScriptParser.Super, TypeScriptParser.NullLiteral,
+            TypeScriptParser.BooleanLiteral, TypeScriptParser.StringLiteral, TypeScriptParser.DecimalLiteral,
+            TypeScriptParser.HexIntegerLiteral, TypeScriptParser.RegularExpressionLiteral, TypeScriptParser.BackTick,
+            TypeScriptParser.Await, TypeScriptParser.Import);
+
     private static final Set<String> KEYWORD_TYPES = Set.of("any", "unknown", "never", "undefined", "string", "number",
             "boolean", "bigint", "symbol", "object");
 
@@ -53,13 +87,7 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
     }
 
     private static boolean isName(Token token) {
-        return switch (token.getType()) {
-            case TypeScriptParser.Identifier, TypeScriptParser.Async,
-                    TypeScriptParser.As, TypeScriptParser.From, TypeScriptParser.Yield, TypeScriptParser.Of,
-                    TypeScriptParser.Satisfies, TypeScriptParser.Public, TypeScriptParser.Private,
-                    TypeScriptParser.Protected, TypeScriptParser.Readonly, TypeScriptParser.Override -> true;
-            default -> false;
-        };
+        return NAMES.contains(token.getType());
     }
 
     /**
@@ -87,13 +115,7 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
     }
 
     private static boolean startsMemberName(Token token) {
-        return switch (token.getType()) {
-            case TypeScriptParser.StringLiteral, TypeScriptParser.DecimalLiteral, TypeScriptParser.HexIntegerLiteral,
-                    TypeScriptParser.OctalIntegerLiteral, TypeScriptParser.OctalIntegerLiteral2,
-                    TypeScriptParser.BinaryIntegerLiteral, TypeScriptParser.OpenBracket, TypeScriptParser.Hashtag
-                    -> true;
-            default -> isIdentifierName(token);
-        };
+        return MEMBER_NAME_STARTS.contains(token.getType()) || isIdentifierName(token);
     }
 
     private static boolean isIdentifierName(Token token) {
@@ -118,7 +140,7 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
     /** Whether a return type is a type predicate, as in {@code x is Cart} or {@code this is Cart}. */
     protected boolean predicateAhead() {
         return (_input.LT(1).getType() == TypeScriptParser.This || isName(_input.LT(1)))
-                && _input.LT(2).getText().equals("is") && _input.LT(2).getLine() == _input.LT(1).getLine();
+                && "is".equals(_input.LT(2).getText()) && _input.LT(2).getLine() == _input.LT(1).getLine();
     }
 
     /** Whether {@code abstract} marks the class that follows it, and is no name used as a statement. */
@@ -145,7 +167,7 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
     /** Whether {@code await using} declares a name on the same line, and is no await of a variable named using. */
     protected boolean awaitUsingAhead() {
         final Token name = _input.LT(THIRD);
-        return _input.LT(1).getType() == TypeScriptParser.Await && _input.LT(2).getText().equals("using")
+        return _input.LT(1).getType() == TypeScriptParser.Await && "using".equals(_input.LT(2).getText())
                 && isName(name) && name.getLine() == _input.LT(2).getLine();
     }
 
@@ -205,14 +227,7 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
     }
 
     private static boolean startsType(Token token) {
-        return isName(token) || switch (token.getType()) {
-            case TypeScriptParser.Typeof, TypeScriptParser.Void, TypeScriptParser.This, TypeScriptParser.NullLiteral,
-                    TypeScriptParser.BooleanLiteral, TypeScriptParser.StringLiteral, TypeScriptParser.DecimalLiteral,
-                    TypeScriptParser.OpenParen, TypeScriptParser.OpenBracket, TypeScriptParser.OpenBrace,
-                    TypeScriptParser.Minus, TypeScriptParser.New, TypeScriptParser.Import, TypeScriptParser.BackTick
-                    -> true;
-            default -> false;
-        };
+        return isName(token) || TYPE_STARTS.contains(token.getType());
     }
 
     /**
@@ -301,32 +316,11 @@ public abstract class TypeScriptParserBase extends ScriptParserBase {
     }
 
     private static boolean isBinaryOperator(Token token) {
-        return switch (token.getType()) {
-            case TypeScriptParser.As, TypeScriptParser.In, TypeScriptParser.Instanceof, TypeScriptParser.And,
-                    TypeScriptParser.Or, TypeScriptParser.NullCoalesce, TypeScriptParser.BitOr,
-                    TypeScriptParser.BitXOr, TypeScriptParser.BitAnd, TypeScriptParser.Equals_,
-                    TypeScriptParser.NotEquals, TypeScriptParser.IdentityEquals, TypeScriptParser.IdentityNotEquals,
-                    TypeScriptParser.LessThanEquals, TypeScriptParser.GreaterThanEquals,
-                    TypeScriptParser.LeftShiftArithmetic, TypeScriptParser.Multiply, TypeScriptParser.Divide,
-                    TypeScriptParser.Modulus, TypeScriptParser.Power, TypeScriptParser.QuestionMark,
-                    TypeScriptParser.Assign -> true;
-            default -> false;
-        };
+        return BINARY_OPERATORS.contains(token.getType());
     }
 
     private static boolean startsExpression(Token token) {
-        return isName(token) || switch (token.getType()) {
-            case TypeScriptParser.OpenParen, TypeScriptParser.OpenBracket, TypeScriptParser.OpenBrace,
-                    TypeScriptParser.Not, TypeScriptParser.BitNot, TypeScriptParser.PlusPlus,
-                    TypeScriptParser.MinusMinus, TypeScriptParser.Typeof, TypeScriptParser.Void,
-                    TypeScriptParser.Delete, TypeScriptParser.New, TypeScriptParser.Function_,
-                    TypeScriptParser.Class, TypeScriptParser.This, TypeScriptParser.Super,
-                    TypeScriptParser.NullLiteral, TypeScriptParser.BooleanLiteral, TypeScriptParser.StringLiteral,
-                    TypeScriptParser.DecimalLiteral, TypeScriptParser.HexIntegerLiteral,
-                    TypeScriptParser.RegularExpressionLiteral, TypeScriptParser.BackTick, TypeScriptParser.Await,
-                    TypeScriptParser.Import -> true;
-            default -> false;
-        };
+        return isName(token) || EXPRESSION_STARTS.contains(token.getType());
     }
 
 }

@@ -453,10 +453,12 @@ class CoberturaReportTest {
     @MethodSource("truncatedReports")
     void a_truncated_report_is_a_read_error_with_its_cause(String label, String report, @TempDir Path dir)
             throws Exception {
-        final String message = refused(dir, report).getMessage();
+        final InvalidInput refusal = refused(dir, report);
+        final String message = refusal.getMessage();
 
         assertTrue(message.startsWith("fast-crap: cannot read " + dir.resolve("build/cobertura.xml") + " ("), message);
         assertTrue(message.endsWith(")"), message);
+        assertNotNull(refusal.getCause());
     }
 
     static Stream<Arguments> truncatedReports() {

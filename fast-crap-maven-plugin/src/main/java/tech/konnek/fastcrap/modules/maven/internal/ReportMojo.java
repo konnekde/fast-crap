@@ -79,6 +79,7 @@ public class ReportMojo extends AbstractMavenReport {
     @Override
     protected void executeReport(Locale locale) throws MavenReportException {
         final PluginSettings settings = settings();
+        final MavenReportException failed;
         try {
             final Optional<ScoringResult> scored = PluginRun.score(settings, ScoringFactory.scoring(),
                     ScoringFactory.sourceScoring(), getLog());
@@ -87,9 +88,11 @@ public class ReportMojo extends AbstractMavenReport {
             }
             final Reports reports = ReportsFactory.reports(PluginRun.version(), Clock.systemDefaultZone());
             PluginRun.publish(settings, reports, scored.get(), RunMode.REPORT_ONLY, getLog());
+            return;
         } catch (MojoExecutionException e) {
-            throw new MavenReportException(e.getMessage());
+            failed = new MavenReportException(e.getMessage());
         }
+        throw failed;
     }
 
     private PluginSettings settings() {

@@ -1,14 +1,12 @@
 package tech.konnek.fastcrap.modules.scoring;
 
-import tech.konnek.fastcrap.ScoreRows;
+import tech.konnek.fastcrap.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
 
-import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
@@ -360,19 +358,11 @@ class PhpScoringTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("brokenSources")
     void the_parser_prints_nothing_itself(String label, String broken, @TempDir Path dir) throws Exception {
-        final PrintStream out = System.out;
-        final PrintStream err = System.err;
-        final ByteArrayOutputStream printed = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(printed, true, StandardCharsets.UTF_8));
-        System.setErr(new PrintStream(printed, true, StandardCharsets.UTF_8));
-        try {
+        try (CapturedOutput printed = new CapturedOutput()) {
             scoreBesideAGoodFile(dir, broken, 30.0);
-        } finally {
-            System.setOut(out);
-            System.setErr(err);
-        }
 
-        assertEquals("", printed.toString(StandardCharsets.UTF_8));
+            assertEquals("", printed.text());
+        }
     }
 
     static Stream<Arguments> brokenSources() {

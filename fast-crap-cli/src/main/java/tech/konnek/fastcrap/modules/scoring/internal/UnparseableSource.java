@@ -10,7 +10,11 @@ public final class UnparseableSource extends Exception {
     private final int column;
 
     public UnparseableSource(Position at, String reason) {
-        super(reason);
+        this(at, reason, null);
+    }
+
+    public UnparseableSource(Position at, String reason, Throwable cause) {
+        super(reason, cause);
         this.line = at.line();
         this.column = at.column();
     }
