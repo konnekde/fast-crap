@@ -158,6 +158,10 @@
 - Every `uses:` in `ci.yml` is pinned to a full commit SHA with the version in a trailing comment
   (`# vX.Y.Z`); Dependabot (`.github/dependabot.yml`, weekly, `github-actions` ecosystem) opens the
   update pull requests. Its commits are prefixed `ci:`, which is no release.
+- Dependabot also opens weekly pull requests for the Maven dependencies and plugins of the reactor
+  (`maven` ecosystem). Their commits are prefixed `build:`, which is no release; a bump ships with the
+  next `feat:` or `fix:`. The npm test fixtures under `fast-crap-cli/src/test/resources` are not
+  updated: their pinned versions produced the recorded coverage reports the tests compare against.
 - `next-version.sh` accepts only `MAJOR.MINOR.PATCH` as the next version and stops with an error
   otherwise: the POM's text never reaches the shell arithmetic or `$GITHUB_OUTPUT` unchecked.
 
