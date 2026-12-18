@@ -42,24 +42,27 @@ record ScriptBlocks(Set<String> languages, String blanked) {
         final Matcher tag = START_TAG.matcher(text);
         int at = 0;
         while (tag.find(at)) {
-            at = tag.end();
-            if (hasBody(tag)) {
-                at = switch (tag.group(1)) {
-                    case SCRIPT -> {
-                        final int end = closing(text, SCRIPT, tag.end());
-                        if (!SRC.matcher(tag.group()).find()) {
-                            languages.add(language(tag.group(), "js"));
-                            text.getChars(tag.end(), end, blanked, tag.end());
-                        }
-                        yield end;
-                    }
-                    case TEMPLATE -> HTML.equals(language(tag.group(), HTML))
-                            ? templateEnd(text, tag.end()) : closing(text, TEMPLATE, tag.end());
-                    default -> closing(text, tag.group(1), tag.end());
-                };
-            }
+            at = hasBody(tag) ? bodyEnd(text, tag, blanked, languages) : tag.end();
         }
         return new ScriptBlocks(languages, new String(blanked));
+    }
+
+    private static int bodyEnd(String text, Matcher tag, char[] blanked, Set<String> languages) {
+        return switch (tag.group(1)) {
+            case SCRIPT -> scriptEnd(text, tag, blanked, languages);
+            case TEMPLATE -> HTML.equals(language(tag.group(), HTML))
+                    ? templateEnd(text, tag.end()) : closing(text, TEMPLATE, tag.end());
+            default -> closing(text, tag.group(1), tag.end());
+        };
+    }
+
+    private static int scriptEnd(String text, Matcher tag, char[] blanked, Set<String> languages) {
+        final int end = closing(text, SCRIPT, tag.end());
+        if (!SRC.matcher(tag.group()).find()) {
+            languages.add(language(tag.group(), "js"));
+            text.getChars(tag.end(), end, blanked, tag.end());
+        }
+        return end;
     }
 
     private static boolean hasBody(Matcher tag) {
