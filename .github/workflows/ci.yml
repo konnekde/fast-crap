@@ -126,6 +126,9 @@ jobs:
     name: native (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # The release version, empty when nothing is released. Every leg computes the same value from the same commit.
+    outputs:
+      next: ${{ steps.release.outputs.next }}
     strategy:
       fail-fast: false
       matrix:
@@ -256,8 +259,8 @@ jobs:
           if-no-files-found: error
 
   # The binary the macos-15 leg built, run unchanged on the newest macOS image (the exact label, not macos-latest),
-  # against the jar built here. Not a needs of release: a newer macOS than the one the binary is built on must
-  # not hold a release back.
+  # against the jar built here at the same version as the binary (the release version on a release run). Not a
+  # needs of release: a newer macOS than the one the binary is built on must not hold a release back.
   native-newest-macos:
     name: native (macos-26)
     needs: native
@@ -296,6 +299,13 @@ jobs:
       # An artifact does not keep the executable bit.
       - name: Make the binary executable
         run: chmod +x downloaded/fast-crap
+
+      # The binary was built after the release version was set; the jar must carry the same version.
+      - name: Set the release version
+        if: needs.native.outputs.next != ''
+        env:
+          NEXT: ${{ needs.native.outputs.next }}
+        run: mvn -B -ntp versions:set -DnewVersion="$NEXT" -DgenerateBackupPoms=false
 
       - name: Build the jar
         run: mvn -B -ntp -pl fast-crap-cli package -DskipTests
