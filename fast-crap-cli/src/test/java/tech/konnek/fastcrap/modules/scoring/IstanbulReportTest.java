@@ -139,6 +139,18 @@ class IstanbulReportTest {
     }
 
     @Test
+    void the_vue_fixture_by_branch_coverage_leaves_the_templates_branches_to_no_function(@TempDir Path dir)
+            throws Exception {
+        final IstanbulProject project = IstanbulProject.vueFixtureIn(dir).coverage(CoverageKind.BRANCH);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(Map.of("/src/Counter.vue#shout", 0.0, "/src/Counter.vue#increment", 0.5,
+                "/src/Counter.vue#$arrow@35", 0.5, "/src/Picker.vue#label", 1.0, "/src/Picker.vue#pick", 0.0,
+                "/src/Picker.vue#$arrow@7", 1.0), coverageByName(result, dir));
+    }
+
+    @Test
     void a_clover_report_and_an_istanbul_report_are_read_in_one_run(@TempDir Path dir) throws Exception {
         final Path clover = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
                 .clover(PhpProject.stmt(4, 0), PhpProject.method(4, "run", 0)).writeReport();
@@ -424,12 +436,12 @@ class IstanbulReportTest {
     }
 
     @Test
-    void a_vue_file_named_in_the_report_is_skipped_with_a_warning(@TempDir Path dir) throws Exception {
-        final ScoringResult result = IstanbulProject.at(dir).file("src/App.vue", "<template/>\n")
+    void a_svelte_file_named_in_the_report_is_skipped_with_a_warning(@TempDir Path dir) throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/App.svelte", "<template/>\n")
                 .istanbul(IstanbulProject.stmt(1, 1, 1)).file("src/one.js", IstanbulProject.THIN_SOURCE)
                 .istanbul(IstanbulProject.THIN_COVERAGE).score(30.0);
 
-        assertEquals(List.of("fast-crap: skipped " + dir.resolve("src/App.vue")
+        assertEquals(List.of("fast-crap: skipped " + dir.resolve("src/App.svelte")
                 + " -- not a PHP, JavaScript or TypeScript file"), result.warnings());
         assertEquals(1, result.scores().size());
     }

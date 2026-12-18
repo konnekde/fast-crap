@@ -1,7 +1,7 @@
 # fast-crap for JavaScript
 
-JavaScript is scored from the Istanbul `coverage-final.json` and the `.js`, `.mjs`, `.cjs` and `.jsx` sources it names. The
-sources are parsed with ANTLR grammars, so neither PHP nor Node is needed to score.
+JavaScript is scored from the Istanbul `coverage-final.json` and the `.js`, `.mjs`, `.cjs` and `.jsx` sources it names, and
+from the script blocks of the `.vue` files it names ([Vue](#vue)). The sources are parsed with ANTLR grammars, so neither PHP nor Node is needed to score.
 
 ## Using the command line
 
@@ -144,7 +144,7 @@ Then score the report with `--sources` set to where the sources are on this mach
   start or after a `/` matches zero or more directories (`src/**/*.js` matches `src/a.js`,
   `**/generated/**` matches `generated/a.js`). The path is the one the file is found at: a report
   written in a container (`/app/src/a.js`) with `--sources .` is matched as `src/a.js`. A file that is
-  never found (a `.vue` file, or one that exists nowhere) is matched on the path the report names, so
+  never found (a `.svelte` file, or one that exists nowhere) is matched on the path the report names, so
   write its glob as `**/gen/**` or absolute. Everything else in a glob is literal and case-sensitive:
   no leading `./`, no normalising, and it never matches a namespace or a row name. An excluded file is
   not read or parsed: no `(not parsed)` row, no warning, no error for a file that exists nowhere.
@@ -238,6 +238,28 @@ then score all or nothing; a report with branches in only some files gives no wa
   nothing to the complexity, its `{...}` expressions count as usual (`{open && <Menu />}` is one
   decision), and a component is named like any function (`src/Menu.jsx#Menu`, an inline handler
   `src/Menu.jsx#Menu$arrow@11`). Text in JSX is no code.
+
+### Vue
+
+- A `.vue` single-file component is scored from its `<script>` and `<script setup>` blocks only, both when a file
+  has both. The template and the styles are never parsed and never scored: a statement or a `v-if` branch that
+  the report counts on a template line, and a function the template compiles to (an inline click handler), are held
+  by no script function and make no row. A file without a script block has no rows and prints nothing.
+- A row is named like any function (`src/Counter.vue#increment`, a computed arrow `src/Counter.vue#$arrow@35`), and
+  its line and column, in a `(not parsed)` warning too, are those of the `.vue` file, as Vitest's `v8` provider
+  reports them (`coverage.include: ['src/**/*.vue']`).
+- A block without `lang`, or with `lang="js"` or `lang="jsx"`, is read as JavaScript (JSX included); `lang="ts"` and
+  `lang="tsx"` are read as TypeScript, [see there](typescript.md#vue). `lang` may be written in double quotes, in
+  single quotes or bare (`lang=ts`).
+- Only root-level blocks count. A `<script>` inside `<template>` is template text, a `<style>` or a custom block
+  (`<i18n>`, `<script-docs>`, `<SCRIPT>`) is raw text up to its closing tag, and `<!-- ... -->` is skipped. A
+  `<script src="./a.js">` block contributes nothing: the file it names is scored on its own coverage entry.
+- A file the run skips, with a warning and without stopping: a block in another language, `fast-crap: skipped <path>
+  -- script lang "coffee" is not JavaScript or TypeScript`, and blocks that name different languages, `fast-crap:
+  skipped <path> -- its script blocks use different languages`.
+- A `.vue` file the report names that exists nowhere stops the run, as a missing `.js` file does (exit code 2; see
+  [Reports written in a container](#reports-written-in-a-container)). Leave it out with `--exclude '**/*.vue'`.
+- A script whose first comment says `@generated` is left out, as any [generated file](#generated-files).
 
 ### Clover reports
 

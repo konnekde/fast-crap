@@ -1,6 +1,7 @@
 # fast-crap for TypeScript
 
-TypeScript is scored from the Istanbul `coverage-final.json` and the `.ts`, `.mts`, `.cts` and `.tsx` sources it names. The
+TypeScript is scored from the Istanbul `coverage-final.json` and the `.ts`, `.mts`, `.cts` and `.tsx` sources it names, and
+from the `lang="ts"` and `lang="tsx"` script blocks of the `.vue` files it names ([Vue](#vue)). The
 sources are parsed with ANTLR grammars, so neither PHP nor Node is needed to score. Everything TypeScript shares with
 JavaScript -- Cobertura reports, `--sources`, path globs, `@generated`, the coverage kinds, the Clover reading rules -- is on
 [the JavaScript page](javascript.md#using-the-command-line); this page holds what is TypeScript's own.
@@ -84,6 +85,13 @@ TypeScript (`.ts`, `.mts`, `.cts`, `.tsx`) is scored like JavaScript, with the [
   file a generic arrow function takes the comma form, `<T,>(p: P<T>) => ...`, as `tsc` asks;
   a `<T>x` cast and a `<T>(x) => x` arrow are read as JSX and make the file a `(not parsed)` row;
   `<T = X>(...)`, `<_,>(...)`, `<$,>(...)` and `<const T,>(...)` arrows parse, as in `tsc`.
+
+### Vue
+
+- A `<script>` or `<script setup>` block of a `.vue` file with `lang="ts"` is read as TypeScript, without JSX (`<T>x`
+  casts and `<T>(x: T) => x` arrows parse); with `lang="tsx"` it is read as a `.tsx` file, with JSX. A start tag
+  such as `<script setup lang="ts" generic="T extends Record<string, unknown>">` ends at its first `>` outside quotes.
+  The rest, from which blocks are read to what a missing `.vue` entry does, is on [the JavaScript page](javascript.md#vue).
 
 ### Files that do not parse
 

@@ -136,7 +136,7 @@ class SourceScoringBudgetTest {
         }
 
         @Override
-        public List<SourceFunction> functions(String path, String text) throws UnparseableSource {
+        public List<SourceFunction> functions(String path, String text) throws UnparseableSource, SkippedSource {
             return path.endsWith(misbehavingFile) ? misbehaviour.listing(path, text) : typescript.functions(path, text);
         }
     }

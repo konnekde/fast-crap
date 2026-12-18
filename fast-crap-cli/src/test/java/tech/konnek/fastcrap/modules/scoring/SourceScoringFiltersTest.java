@@ -89,13 +89,13 @@ class SourceScoringFiltersTest {
 
     @Test
     void an_excluded_file_of_another_extension_is_not_skipped_with_a_warning(@TempDir Path dir) throws Exception {
-        final String vue = dir.toAbsolutePath() + "/src/App.vue";
+        final String svelte = dir.toAbsolutePath() + "/src/App.svelte";
         final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(vue, stmt(1, 1));
+                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(svelte, stmt(1, 1));
         final Path report = project.writeReport();
 
-        assertEquals(List.of(), project.scoreReportsFiltered(excluding("**/*.vue"), 30.0, report).warnings());
-        assertEquals(List.of(skipped(vue)), project.scoreReportsFiltered(excluding(), 30.0, report).warnings());
+        assertEquals(List.of(), project.scoreReportsFiltered(excluding("**/*.svelte"), 30.0, report).warnings());
+        assertEquals(List.of(skipped(svelte)), project.scoreReportsFiltered(excluding(), 30.0, report).warnings());
     }
 
     @Test

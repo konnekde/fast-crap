@@ -616,6 +616,20 @@ class CommandRunTest {
         assertFalse(Files.exists(html));
     }
 
+    @Test
+    void end_to_end_a_missing_vue_entry_exits_two(@TempDir Path dir) throws Exception {
+        final String gone = dir.toAbsolutePath() + "/src/Gone.vue";
+        final Path report = IstanbulProject.at(dir).istanbulNamed(gone, IstanbulProject.stmt(1, 0, 1))
+                .writeReport();
+
+        final int exit = runWithRealFactories("--coverage-report", report.toString(), "--threshold", "30", "--html",
+                dir.resolve("x.html").toString());
+
+        assertEquals(2, exit);
+        assertEquals("fast-crap: " + report + " names " + gone + ", which does not exist; give --sources <dir> "
+                + "when the tests ran elsewhere\n", text(err));
+    }
+
     private static final String PHP_FIXTURE_OUT = """
             fast-crap dev -- coverage: instruction, threshold: 5.0
             Scored 8 methods: 3 above the threshold (37.5%%), highest 50.0, CRAP load 15.2
