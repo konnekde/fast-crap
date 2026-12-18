@@ -10,8 +10,10 @@ Each language has its own page, so that you read only the rules of yours:
 
 - [Java](docs/java.md) -- class files and `jacoco.exec`, on the command line and in a Maven build
 - [PHP](docs/php.md) -- the Clover or Cobertura XML report PHPUnit writes
-- [JavaScript](docs/javascript.md) -- the Istanbul `coverage-final.json` or the Cobertura XML report of Vitest, Jest, c8 and nyc
-- [TypeScript](docs/typescript.md) -- the same reports, for `.ts`, `.mts`, `.cts` and `.tsx` sources
+- [JavaScript](docs/javascript.md) -- the Istanbul `coverage-final.json` or the Cobertura XML report of Vitest, Jest, c8 and nyc,
+  for `.js`, `.mjs`, `.cjs` and `.jsx` sources and the script blocks of `.vue` files
+- [TypeScript](docs/typescript.md) -- the same reports, for `.ts`, `.mts`, `.cts` and `.tsx` sources and the `lang="ts"` and
+  `lang="tsx"` script blocks of `.vue` files
 
 - [What is the CRAP metric?](#what-is-the-crap-metric)
 - [Why fast-crap](#why-fast-crap)

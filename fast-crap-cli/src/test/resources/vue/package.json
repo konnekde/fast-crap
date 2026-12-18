@@ -1,0 +1,19 @@
+{
+  "name": "fast-crap-vue-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --coverage --coverage.reporter=json"
+  },
+  "dependencies": {
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "@vitest/coverage-v8": "3.2.7",
+    "@vue/test-utils": "2.6.0",
+    "jsdom": "31.3.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

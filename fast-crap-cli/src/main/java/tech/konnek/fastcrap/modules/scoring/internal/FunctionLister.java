@@ -9,5 +9,5 @@ public interface FunctionLister {
 
     boolean generated(String path, String text) throws UnparseableSource;
 
-    List<SourceFunction> functions(String path, String text) throws UnparseableSource;
+    List<SourceFunction> functions(String path, String text) throws UnparseableSource, SkippedSource;
 }

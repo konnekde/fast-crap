@@ -22,7 +22,7 @@ public final class FunctionListers implements FunctionLister {
     }
 
     @Override
-    public List<SourceFunction> functions(String path, String text) throws UnparseableSource {
+    public List<SourceFunction> functions(String path, String text) throws UnparseableSource, SkippedSource {
         return readerOf(path).functions(path, text);
     }
 

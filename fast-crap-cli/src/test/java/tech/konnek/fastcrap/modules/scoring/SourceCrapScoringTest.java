@@ -457,6 +457,26 @@ class SourceCrapScoringTest {
     }
 
     @Test
+    void the_vue_fixture_end_to_end(@TempDir Path dir) throws Exception {
+        final IstanbulProject project = IstanbulProject.vueFixtureIn(dir);
+
+        final ScoringResult result = project.scoreReports(5.0, project.report());
+
+        assertEquals(List.of("/src/Counter.vue#shout", "/src/Picker.vue#pick", "/src/Counter.vue#increment",
+                "/src/Counter.vue#$arrow@35", "/src/Picker.vue#label", "/src/Picker.vue#$arrow@7"),
+                result.scores().stream().map(score -> score.id().displayName().substring(dir.toString().length()))
+                        .toList());
+        assertEquals(List.of(2, 2, 2, 2, 2, 1), result.scores().stream().map(MethodScore::complexity).toList());
+        final double[] expectedCoverage = {0.0, 0.0, 6.0 / 7, 1.0, 1.0, 1.0};
+        final double[] expectedCrap = {6.0, 6.0, 4.0 / 343 + 2, 2.0, 2.0, 1.0};
+        for (int i = 0; i < expectedCrap.length; i++) {
+            assertEquals(expectedCoverage[i], result.scores().get(i).coverage(), 1e-9);
+            assertEquals(expectedCrap[i], result.scores().get(i).crap(), 1e-9);
+        }
+        assertEquals(List.of(), result.warnings());
+    }
+
+    @Test
     void a_typescript_row_has_the_file_and_class_as_its_class_and_the_member_as_its_method(@TempDir Path dir)
             throws Exception {
         final IstanbulProject project = IstanbulProject.typescriptFixtureIn(dir);
@@ -581,9 +601,9 @@ class SourceCrapScoringTest {
 
     @Test
     void the_cobertura_warning_comes_before_every_other_warning(@TempDir Path dir) throws Exception {
-        final String vue = dir.toAbsolutePath() + "/src/App.vue";
+        final String svelte = dir.toAbsolutePath() + "/src/App.svelte";
         final String broken = dir.toAbsolutePath() + "/src/Broken.php";
-        final PhpProject project = PhpProject.at(dir).cloverNamed(vue, stmt(1, 1))
+        final PhpProject project = PhpProject.at(dir).cloverNamed(svelte, stmt(1, 1))
                 .file("src/Broken.php", "<?php\n$abcd = ;\n")
                 .cobertura(coberturaClass("src/Broken.php", "", hit(2, 0)));
         final Path clover = project.writeReport();
@@ -591,7 +611,7 @@ class SourceCrapScoringTest {
 
         final ScoringResult result = project.scoreReports(30.0, clover, cobertura);
 
-        assertEquals(List.of(lineCoverageWarning(cobertura), skipped(vue), "fast-crap: cannot parse " + broken
+        assertEquals(List.of(lineCoverageWarning(cobertura), skipped(svelte), "fast-crap: cannot parse " + broken
                 + ":2:9 (no viable alternative at input '$abcd = ;'); scored as 10 x the threshold -- exclude it "
                 + "with --exclude"), result.warnings());
     }
@@ -874,46 +894,46 @@ class SourceCrapScoringTest {
     void several_reports_without_functions_are_named_in_order_and_the_warnings_come_with_the_error(
             @TempDir Path dir) throws Exception {
         final PhpProject project = PhpProject.at(dir);
-        final String vue = dir.toAbsolutePath() + "/src/App.vue";
-        final Path first = project.cloverNamed(vue, stmt(1, 1)).writeReportNamed("a.xml");
+        final String svelte = dir.toAbsolutePath() + "/src/App.svelte";
+        final Path first = project.cloverNamed(svelte, stmt(1, 1)).writeReportNamed("a.xml");
         final Path second = project.writeReportNamed("b.xml");
 
         final InvalidInput refusal = assertThrows(InvalidInput.class, () -> project.scoreReports(30.0, first, second));
 
         assertEquals("fast-crap: no functions to score in " + first + ", " + second, refusal.getMessage());
-        assertEquals(List.of(skipped(vue)), refusal.warnings());
+        assertEquals(List.of(skipped(svelte)), refusal.warnings());
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("skippedFiles")
     void a_file_of_another_extension_is_skipped_with_a_warning_and_the_rest_is_scored(String label, String named,
             List<String> roots, @TempDir Path dir) throws Exception {
-        final String vue = underDir(dir, named);
+        final String svelte = underDir(dir, named);
         final PhpProject project = PhpProject.at(dir).file("src/A.php", PhpProject.THIN_SOURCE)
-                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(vue, stmt(1, 1));
+                .clover(PhpProject.THIN_CLOVER.toArray(String[]::new)).cloverNamed(svelte, stmt(1, 1));
 
         final ScoringResult result = project.scoreReportsFrom(roots.stream().map(root -> Path.of(underDir(dir, root)))
                 .toList(), 30.0, project.writeReport());
 
         assertEquals(List.of("App\\A::run"), result.scores().stream().map(score -> score.id().displayName()).toList());
-        assertEquals(List.of(skipped(vue)), result.warnings());
+        assertEquals(List.of(skipped(svelte)), result.warnings());
     }
 
     static Stream<Arguments> skippedFiles() {
         return Stream.of(
-                Arguments.of("no roots", "{dir}/src/App.vue", List.of()),
-                Arguments.of("with roots given", NAMED + "/src/App.vue", List.of("{dir}")));
+                Arguments.of("no roots", "{dir}/src/App.svelte", List.of()),
+                Arguments.of("with roots given", NAMED + "/src/App.svelte", List.of("{dir}")));
     }
 
     @Test
     void warnings_come_in_the_order_of_the_report(@TempDir Path dir) throws Exception {
-        final String vue = dir.toAbsolutePath() + "/src/App.vue";
+        final String svelte = dir.toAbsolutePath() + "/src/App.svelte";
         final String broken = dir.toAbsolutePath() + "/src/Broken.php";
 
-        final ScoringResult result = PhpProject.at(dir).cloverNamed(vue, stmt(1, 1))
+        final ScoringResult result = PhpProject.at(dir).cloverNamed(svelte, stmt(1, 1))
                 .file("src/Broken.php", "<?php\n$abcd = ;\n").clover().score(30.0);
 
-        assertEquals(List.of(skipped(vue), "fast-crap: cannot parse " + broken + ":2:9 (no viable alternative at "
+        assertEquals(List.of(skipped(svelte), "fast-crap: cannot parse " + broken + ":2:9 (no viable alternative at "
                 + "input '$abcd = ;'); scored as 10 x the threshold -- exclude it with --exclude"),
                 result.warnings());
     }

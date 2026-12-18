@@ -126,8 +126,7 @@ public final class SourceCrapScoring implements SourceScoring {
             List<String> warnings) throws InvalidInput {
         final String shown = paths.shown(file.file());
         if (!lister.reads(shown)) {
-            warnings.add("fast-crap: skipped %s -- not a PHP, JavaScript or TypeScript file".formatted(shown));
-            return List.of();
+            return skipped(shown, "not a PHP, JavaScript or TypeScript file", warnings);
         }
         try {
             final String source = text(file.file());
@@ -137,11 +136,18 @@ public final class SourceCrapScoring implements SourceScoring {
             return scored(lister.functions(shown, source), file, threshold, kind);
         } catch (UnparseableSource e) {
             return unparsed(shown, e.at(), e.getMessage(), threshold, warnings);
+        } catch (SkippedSource e) {
+            return skipped(shown, e.getMessage(), warnings);
         } catch (ParseInterrupted e) {
             throw e;
         } catch (IllegalStateException e) {
             return unparsed(shown, new Position(1, 1), "internal error: " + e, threshold, warnings);
         }
+    }
+
+    private static List<MethodScore> skipped(String shown, String reason, List<String> warnings) {
+        warnings.add("fast-crap: skipped %s -- %s".formatted(shown, reason));
+        return List.of();
     }
 
     private static List<MethodScore> unparsed(String shown, Position at, String reason, double threshold,

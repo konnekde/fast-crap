@@ -6,7 +6,7 @@ import org.antlr.v4.runtime.*;
 
 import java.time.Duration;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.*;
 import java.util.regex.Pattern;
 
 public final class TypeScriptFunctions implements FunctionLister {
@@ -24,9 +24,21 @@ public final class TypeScriptFunctions implements FunctionLister {
 
     private final Parsing<TypeScriptParser> tsx;
 
+    private final Predicate<String> jsx;
+
     public TypeScriptFunctions(Duration parseBudget) {
+        this(parseBudget, path -> path.endsWith(TSX));
+    }
+
+    private TypeScriptFunctions(Duration parseBudget, Predicate<String> jsx) {
         plain = parsing(TypeScriptLexer::new, parseBudget);
         tsx = parsing(input -> new TypeScriptLexer(input).withJsx(), parseBudget);
+        this.jsx = jsx;
+    }
+
+    /** Reads every text as a .tsx file, whatever its path. */
+    public static TypeScriptFunctions withJsx(Duration parseBudget) {
+        return new TypeScriptFunctions(parseBudget, path -> true);
     }
 
     private static Parsing<TypeScriptParser> parsing(Function<CharStream, Lexer> lexer, Duration parseBudget) {
@@ -57,7 +69,7 @@ public final class TypeScriptFunctions implements FunctionLister {
     }
 
     private Parsing<TypeScriptParser> parsingFor(String path) {
-        if (path.endsWith(TSX)) {
+        if (jsx.test(path)) {
             return tsx;
         }
         return plain;

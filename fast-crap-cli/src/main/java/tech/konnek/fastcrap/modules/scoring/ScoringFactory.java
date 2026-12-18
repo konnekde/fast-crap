@@ -7,6 +7,7 @@ import tech.konnek.fastcrap.modules.scoring.internal.istanbul.IstanbulFormat;
 import tech.konnek.fastcrap.modules.scoring.internal.javascript.JavaScriptFunctions;
 import tech.konnek.fastcrap.modules.scoring.internal.php.PhpFunctions;
 import tech.konnek.fastcrap.modules.scoring.internal.typescript.TypeScriptFunctions;
+import tech.konnek.fastcrap.modules.scoring.internal.vue.VueScripts;
 
 import java.time.Duration;
 import java.util.List;
@@ -27,8 +28,10 @@ public final class ScoringFactory {
     }
 
     static SourceScoring sourceScoring(Duration parseBudget) {
-        return sourceScoring(new FunctionListers(List.of(new PhpFunctions(parseBudget),
-                new JavaScriptFunctions(parseBudget), new TypeScriptFunctions(parseBudget))));
+        final FunctionLister javaScript = new JavaScriptFunctions(parseBudget);
+        final FunctionLister typeScript = new TypeScriptFunctions(parseBudget);
+        return sourceScoring(new FunctionListers(List.of(new PhpFunctions(parseBudget), javaScript, typeScript,
+                new VueScripts(javaScript, typeScript, TypeScriptFunctions.withJsx(parseBudget)))));
     }
 
     static SourceScoring sourceScoring(FunctionLister lister) {

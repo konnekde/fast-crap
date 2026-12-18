@@ -15,3 +15,5 @@ fast-crap-cli/src/test/resources/typescript/node_modules/
 fast-crap-cli/src/test/resources/typescript/coverage/
 fast-crap-cli/src/test/resources/react/node_modules/
 fast-crap-cli/src/test/resources/react/coverage/
+fast-crap-cli/src/test/resources/vue/node_modules/
+fast-crap-cli/src/test/resources/vue/coverage/

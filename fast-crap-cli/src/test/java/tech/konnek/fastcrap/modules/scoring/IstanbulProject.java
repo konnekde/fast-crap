@@ -34,6 +34,8 @@ public final class IstanbulProject {
 
     private static final List<String> REACT_FIXTURE_SOURCES = List.of("src/Menu.tsx", "src/List.tsx", "src/Badges.jsx");
 
+    private static final List<String> VUE_FIXTURE_SOURCES = List.of("src/Counter.vue", "src/Picker.vue");
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Path dir;
@@ -83,6 +85,10 @@ public final class IstanbulProject {
 
     public static IstanbulProject reactFixtureIn(Path dir) throws IOException {
         return fixtureIn(dir, "react", REACT_FIXTURE_SOURCES);
+    }
+
+    public static IstanbulProject vueFixtureIn(Path dir) throws IOException {
+        return fixtureIn(dir, "vue", VUE_FIXTURE_SOURCES);
     }
 
     public static IstanbulProject cloverFixtureIn(Path dir) throws IOException {
