@@ -39,7 +39,7 @@ public final class PhpProject {
 
     private CoverageKind kind = CoverageKind.INSTRUCTION;
 
-    private Path base = Path.of("").toAbsolutePath();
+    private Path baseDirectory = Path.of("").toAbsolutePath();
 
     private Path current;
 
@@ -130,7 +130,7 @@ public final class PhpProject {
     }
 
     public PhpProject base(Path directory) {
-        base = directory;
+        baseDirectory = directory;
         return this;
     }
 
@@ -212,6 +212,6 @@ public final class PhpProject {
     public ScoringResult scoreReportsFiltered(ClassFilter filter, List<Path> sourceRoots, double threshold,
             Path... reports) throws InvalidInput {
         return ScoringFactory.sourceScoring().score(new SourceScoringRequest(List.of(reports), sourceRoots,
-                threshold, kind, filter, base));
+                threshold, kind, filter, baseDirectory));
     }
 }

@@ -140,7 +140,7 @@ record Arguments(ScoringTarget target, ReportFiles files) {
         try {
             return CoverageKind.valueOf(text.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new UsageException();
+            throw new UsageException(e);
         }
     }
 

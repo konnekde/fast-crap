@@ -6,8 +6,12 @@
 
     <description>Code shapes and smells for test code (agents/UNIT_TEST.md).</description>
 
+    <exclude-pattern>.*/src/main/.*</exclude-pattern>
+
     <rule ref="category/java/bestpractices.xml">
         <exclude name="GuardLogStatement"/>
+        <!-- Wildcard imports always (agents/CODE_STYLE.md:19); Checkstyle wildcard-imports requires collapsing two imports from one package. -->
+        <exclude name="OnDemandImport"/>
         <exclude name="AvoidReassigningParameters"/>
         <exclude name="UnitTestContainsTooManyAsserts"/>
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
@@ -15,6 +19,8 @@
     </rule>
 
     <rule ref="category/java/errorprone.xml">
+        <!-- Tests write expected values as literals (checkstyle.xml suppresses MultipleStringLiterals for tests). -->
+        <exclude name="AvoidDuplicateLiterals"/>
         <exclude name="AvoidLiteralsInIfCondition"/>
         <exclude name="AssignmentInOperand"/>
         <exclude name="ReturnEmptyCollectionRatherThanNull"/>
@@ -34,7 +40,7 @@
 
     <rule ref="category/java/codestyle.xml/ControlStatementBraces"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
-    <rule ref="category/java/codestyle.xml/UnnecessaryLocalBeforeReturn"/>
+    <rule ref="category/java/codestyle.xml/VariableCanBeInlined"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryModifier"/>
     <rule ref="category/java/codestyle.xml/UselessParentheses"/>
 </ruleset>

@@ -14,23 +14,23 @@ enum Bucket {
     ONE28("one28", 128, 256),
     TWO56("two56", 256, Double.POSITIVE_INFINITY);
 
-    private final String place;
+    private final String placeName;
 
     private final double lower;
 
     private final double upper;
 
-    Bucket(String place, double lower, double upper) {
-        this.place = place;
+    Bucket(String placeName, double lower, double upper) {
+        this.placeName = placeName;
         this.lower = lower;
         this.upper = upper;
     }
 
     String place() {
-        return place;
+        return placeName;
     }
 
-    int count(double[] crap) {
+    int count(double... crap) {
         return (int) DoubleStream.of(crap).filter(value -> value >= lower && value < upper).count();
     }
 }

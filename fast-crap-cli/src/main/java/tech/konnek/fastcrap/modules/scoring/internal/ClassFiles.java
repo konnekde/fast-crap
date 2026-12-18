@@ -48,7 +48,7 @@ final class ClassFiles {
     static List<ClassFile> read(List<Path> locations, ClassFilter filter) throws InvalidInput {
         final List<ClassFile> files = new ArrayList<>();
         final Map<String, Path> locationOf = new HashMap<>();
-        final TreeMap<String, String> clashes = new TreeMap<>();
+        final NavigableMap<String, String> clashes = new TreeMap<>();
         for (final Path location : locations) {
             for (final ClassFile file : classFilesUnder(location, filter)) {
                 final Path first = locationOf.putIfAbsent(file.name(), location);
@@ -62,7 +62,7 @@ final class ClassFiles {
         return files;
     }
 
-    private static void refuseFirstOf(TreeMap<String, String> clashes) throws InvalidInput {
+    private static void refuseFirstOf(NavigableMap<String, String> clashes) throws InvalidInput {
         if (!clashes.isEmpty()) {
             final Map.Entry<String, String> clash = clashes.firstEntry();
             throw new InvalidInput(PREFIX + clash.getKey() + " is in both " + clash.getValue()
@@ -143,9 +143,9 @@ final class ClassFiles {
             new ClassReader(bytes).accept(node, ClassReader.SKIP_FRAMES);
         } catch (IllegalArgumentException e) {
             throw new InvalidInput(PREFIX + relativePath + " has class version " + major
-                    + ", newer than this fast-crap release reads; update fast-crap");
-        } catch (RuntimeException e) {
-            throw unreadable(shown, "it is truncated or corrupt");
+                    + ", newer than this fast-crap release reads; update fast-crap", e);
+        } catch (IndexOutOfBoundsException | NegativeArraySizeException | ClassCastException e) {
+            throw new InvalidInput(unreadableMessage(shown, "it is truncated or corrupt"), e);
         }
         return new ClassFile(relativePath, node.name.replace('/', '.'), bytes, node);
     }
@@ -159,6 +159,10 @@ final class ClassFiles {
     }
 
     private static InvalidInput unreadable(String shown, String reason) {
-        return new InvalidInput(PREFIX + shown + " is not a readable class file (" + reason + ")");
+        return new InvalidInput(unreadableMessage(shown, reason));
+    }
+
+    private static String unreadableMessage(String shown, String reason) {
+        return PREFIX + shown + " is not a readable class file (" + reason + ")";
     }
 }

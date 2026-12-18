@@ -13,11 +13,11 @@ final class Execution {
 
     private final MavenProject project = new MavenProject();
 
-    private Double threshold = 30.0;
+    private Double thresholdParameter = 30.0;
 
-    private String coverage = "instruction";
+    private String coverageParameter = "instruction";
 
-    private String missingCoverage = "uncovered";
+    private String missingCoverageParameter = "uncovered";
 
     private List<File> classesDirectories = List.of();
 
@@ -58,17 +58,17 @@ final class Execution {
     }
 
     Execution threshold(Double value) {
-        threshold = value;
+        thresholdParameter = value;
         return this;
     }
 
     Execution coverage(String kind) {
-        coverage = kind;
+        coverageParameter = kind;
         return this;
     }
 
     Execution missingCoverage(String mode) {
-        missingCoverage = mode;
+        missingCoverageParameter = mode;
         return this;
     }
 
@@ -78,9 +78,9 @@ final class Execution {
     }
 
     PluginSettings settings() {
-        return new PluginSettings(project, threshold, classesDirectories, execFiles, coverageReports, sources,
-                missingCoverage, coverage, base.resolve("target/reports/fast-crap/index.html").toFile(), null, null,
-                includes, excludes);
+        return new PluginSettings(project, thresholdParameter, classesDirectories, execFiles, coverageReports, sources,
+                missingCoverageParameter, coverageParameter,
+                base.resolve("target/reports/fast-crap/index.html").toFile(), null, null, includes, excludes);
     }
 
     private List<File> files(String... paths) {

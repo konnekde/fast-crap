@@ -12,9 +12,21 @@ class InMemoryCrapScoring implements CrapScoring {
         ScoringResult get() throws InvalidInput;
     }
 
+    static Outcome refusing(InvalidInput refusal) {
+        return () -> {
+            throw refusal;
+        };
+    }
+
+    static Outcome crashing(RuntimeException failure) {
+        return () -> {
+            throw failure;
+        };
+    }
+
     private final Outcome outcome;
 
-    private final List<ScoringRequest> requests = new ArrayList<>();
+    private final List<ScoringRequest> received = new ArrayList<>();
 
     InMemoryCrapScoring(ScoringResult result) {
         this(() -> result);
@@ -25,12 +37,12 @@ class InMemoryCrapScoring implements CrapScoring {
     }
 
     List<ScoringRequest> requests() {
-        return requests;
+        return received;
     }
 
     @Override
     public ScoringResult score(ScoringRequest request) throws InvalidInput {
-        requests.add(request);
+        received.add(request);
         return outcome.get();
     }
 }

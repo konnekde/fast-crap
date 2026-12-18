@@ -2,11 +2,11 @@ package tech.konnek.fastcrap.modules.reports.internal;
 
 import tech.konnek.fastcrap.FixedResult;
 import tech.konnek.fastcrap.modules.reports.*;
-import tech.konnek.fastcrap.modules.reports.internal.html.HtmlReportFile;
+import tech.konnek.fastcrap.modules.reports.internal.html.*;
 import tech.konnek.fastcrap.modules.scoring.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -59,16 +59,18 @@ class FileReportsTest {
         assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("com.example.Order#price(Cart, int)"));
     }
 
+    private static final Path WORKING_DIRECTORY_REPORT = Path.of("fast-crap-file-reports-test.html");
+
+    @AfterEach
+    void removeTheReportInTheWorkingDirectory() throws IOException {
+        Files.deleteIfExists(WORKING_DIRECTORY_REPORT);
+    }
+
     @Test
     void a_file_in_the_working_directory_needs_no_directory() throws IOException {
-        final Path file = Path.of("fast-crap-file-reports-test.html");
-        try {
-            reports.write(FixedResult.MOCK_UP, htmlAt(file));
+        reports.write(FixedResult.MOCK_UP, htmlAt(WORKING_DIRECTORY_REPORT));
 
-            assertTrue(Files.exists(file));
-        } finally {
-            Files.deleteIfExists(file);
-        }
+        assertTrue(Files.exists(WORKING_DIRECTORY_REPORT));
     }
 
     @Test

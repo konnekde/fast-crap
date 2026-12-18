@@ -6,6 +6,7 @@ import tech.konnek.fastcrap.modules.reports.internal.html.HtmlReportFile;
 import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
@@ -50,17 +51,14 @@ class HtmlReportFileTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("locales")
+    @ExtendWith(RestoresDefaultLocale.class)
     void the_mock_up_result_renders_the_golden_page(String label, Locale locale, @TempDir Path dir)
             throws IOException {
         final Path file = dir.resolve("index.html");
-        final Locale before = Locale.getDefault();
         Locale.setDefault(locale);
-        try {
-            reports.write(FixedResult.MOCK_UP, new ReportFiles("shop", List.of(),
-                    Optional.of(file), Optional.empty(), Optional.empty()));
-        } finally {
-            Locale.setDefault(before);
-        }
+
+        reports.write(FixedResult.MOCK_UP, new ReportFiles("shop", List.of(),
+                Optional.of(file), Optional.empty(), Optional.empty()));
 
         assertEquals(GoldenFile.read("expected.html"), Files.readString(file, StandardCharsets.UTF_8));
     }

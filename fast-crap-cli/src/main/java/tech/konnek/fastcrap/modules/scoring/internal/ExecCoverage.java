@@ -38,7 +38,7 @@ final class ExecCoverage {
                     loader.load(file.toFile());
                 } catch (IOException e) {
                     throw new InvalidInput(PREFIX + file + " is not a JaCoCo coverage file this release reads ("
-                            + e.getMessage() + ")");
+                            + e.getMessage() + ")", e);
                 }
             }
         } catch (IOException e) {

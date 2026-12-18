@@ -25,9 +25,9 @@ public abstract class ScriptLexerBase extends Lexer {
 
     private final LexerTokens tokens;
 
-    private Token lastToken;
+    private Token last;
 
-    private Token beforeLastToken;
+    private Token beforeLast;
 
     private boolean useStrictCurrent;
 
@@ -41,7 +41,7 @@ public abstract class ScriptLexerBase extends Lexer {
     }
 
     protected boolean isStartOfFile() {
-        return lastToken == null;
+        return last == null;
     }
 
     protected boolean isStrictMode() {
@@ -56,8 +56,8 @@ public abstract class ScriptLexerBase extends Lexer {
     public Token nextToken() {
         final Token next = super.nextToken();
         if (next.getChannel() == Token.DEFAULT_CHANNEL) {
-            beforeLastToken = lastToken;
-            lastToken = next;
+            beforeLast = last;
+            last = next;
         }
         return next;
     }
@@ -93,15 +93,15 @@ public abstract class ScriptLexerBase extends Lexer {
     }
 
     private boolean startsScope() {
-        return lastToken == null || lastToken.getType() == tokens.openBrace();
+        return last == null || last.getType() == tokens.openBrace();
     }
 
     protected boolean isRegexPossible() {
-        return lastToken == null || !(endsOperand(lastToken) || isMemberName(lastToken));
+        return last == null || !(endsOperand(last) || isMemberName(last));
     }
 
     private boolean isMemberName(Token name) {
-        return isOneOf(beforeLastToken, tokens.memberAccess()) && !OPENERS.contains(name.getText());
+        return isOneOf(beforeLast, tokens.memberAccess()) && !OPENERS.contains(name.getText());
     }
 
     protected boolean isJsxTagPossible() {
@@ -113,11 +113,11 @@ public abstract class ScriptLexerBase extends Lexer {
     }
 
     protected Token lastToken() {
-        return lastToken;
+        return last;
     }
 
     protected Token beforeLastToken() {
-        return beforeLastToken;
+        return beforeLast;
     }
 
     protected boolean isInJsxExpression() {

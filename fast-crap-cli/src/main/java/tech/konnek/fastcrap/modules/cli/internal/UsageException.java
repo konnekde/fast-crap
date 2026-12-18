@@ -12,4 +12,8 @@ final class UsageException extends Exception {
     UsageException(String message) {
         super(message);
     }
+
+    UsageException(Throwable cause) {
+        super(null, cause);
+    }
 }

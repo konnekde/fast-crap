@@ -56,15 +56,16 @@ public final class Parsing<P extends Parser> {
             return task.get(budget.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
             task.cancel(true);
-            throw new UnparseableSource(new Position(1, 1), "took longer than " + budget.toSeconds() + " s");
+            throw new UnparseableSource(new Position(1, 1), "took longer than " + budget.toSeconds() + " s",
+                    e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ParseInterrupted(path, e);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof UnparseableSource unparseable) {
-                throw unparseable;
+                throw new UnparseableSource(unparseable.at(), unparseable.getMessage(), e);
             }
-            throw new IllegalStateException("cannot parse " + path, e.getCause());
+            throw new IllegalStateException("cannot parse " + path, e);
         }
     }
 
@@ -72,7 +73,7 @@ public final class Parsing<P extends Parser> {
         try {
             return collect.apply(tree(text));
         } catch (StackOverflowError e) {
-            throw new UnparseableSource(new Position(1, 1), "nested too deeply");
+            throw new UnparseableSource(new Position(1, 1), "nested too deeply", e);
         }
     }
 
@@ -94,7 +95,7 @@ public final class Parsing<P extends Parser> {
         try {
             tokens.fill();
         } catch (FirstSyntaxError e) {
-            throw new UnparseableSource(e.at, e.getMessage());
+            throw new UnparseableSource(e.at, e.getMessage(), e);
         }
         requireShallow(tokens);
         return tokens;
@@ -121,7 +122,7 @@ public final class Parsing<P extends Parser> {
         try {
             return start.apply(grammar);
         } catch (FirstSyntaxError e) {
-            throw new UnparseableSource(e.at, e.getMessage());
+            throw new UnparseableSource(e.at, e.getMessage(), e);
         }
     }
 

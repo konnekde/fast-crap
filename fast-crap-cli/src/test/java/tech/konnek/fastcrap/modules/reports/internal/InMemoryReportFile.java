@@ -8,14 +8,14 @@ import java.util.*;
 
 class InMemoryReportFile implements ReportFile {
 
-    private final List<Path> written = new ArrayList<>();
+    private final List<Path> saved = new ArrayList<>();
 
     List<Path> written() {
-        return written;
+        return saved;
     }
 
     @Override
     public void save(ScoringResult result, ReportFiles files, Path file) {
-        written.add(file);
+        saved.add(file);
     }
 }

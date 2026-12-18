@@ -20,11 +20,11 @@ public final class IstanbulFormat implements CoverageReader {
             }
             final Optional<List<FileCoverage>> files = files(json, base);
             if (files.isPresent() && json.nextToken() != null) {
-                throw new IOException("unexpected content after the top-level object");
+                throw new UnreadableReport("unexpected content after the top-level object");
             }
             return files.map(CoverageFiles::ofStatements);
         } catch (IOException e) {
-            throw new UnreadableReport(e.getMessage());
+            throw new UnreadableReport(e.getMessage(), e);
         }
     }
 

@@ -105,7 +105,7 @@ public final class SourceCrapScoring implements SourceScoring {
             return coverage.read(bytes, base).orElseThrow(() -> new InvalidInput(("fast-crap: %s is not a Clover XML, "
                     + "Cobertura XML or Istanbul JSON coverage report").formatted(PathText.slashed(report))));
         } catch (UnreadableReport e) {
-            throw cannotRead(report, e.getMessage());
+            throw cannotRead(report, e);
         }
     }
 
@@ -113,12 +113,13 @@ public final class SourceCrapScoring implements SourceScoring {
         try {
             return Files.readAllBytes(report);
         } catch (IOException e) {
-            throw cannotRead(report, e.getMessage());
+            throw cannotRead(report, e);
         }
     }
 
-    private static InvalidInput cannotRead(Path report, String cause) {
-        return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(PathText.slashed(report), cause));
+    private static InvalidInput cannotRead(Path report, Exception cause) {
+        return new InvalidInput("fast-crap: cannot read %s (%s)".formatted(PathText.slashed(report),
+                cause.getMessage()), cause);
     }
 
     private List<MethodScore> scores(FileCoverage file, SourcePaths paths, double threshold, CoverageKind kind,
@@ -138,7 +139,7 @@ public final class SourceCrapScoring implements SourceScoring {
             return unparsed(shown, e.at(), e.getMessage(), threshold, warnings);
         } catch (ParseInterrupted e) {
             throw e;
-        } catch (RuntimeException e) {
+        } catch (IllegalStateException e) {
             return unparsed(shown, new Position(1, 1), "internal error: " + e, threshold, warnings);
         }
     }
@@ -155,7 +156,7 @@ public final class SourceCrapScoring implements SourceScoring {
             return new String(Files.readAllBytes(file), StandardCharsets.UTF_8).replaceFirst("^\\uFEFF", "")
                     .replace("\r\n", "\n").replace('\r', '\n');
         } catch (IOException e) {
-            throw cannotRead(file, e.getMessage());
+            throw cannotRead(file, e);
         }
     }
 

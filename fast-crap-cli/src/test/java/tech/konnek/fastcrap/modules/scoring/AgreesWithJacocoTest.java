@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,16 +27,16 @@ class AgreesWithJacocoTest {
         final FixtureBuild build = FixtureBuild.compile(dir, "fixtures/Constructs.java", "fixtures/Crapped.java",
                 "fixtures/Ranked.java");
         final Map<Key, Integer> jacoco = jacocoComplexities(build.classes());
-        final Map<Key, Integer> ours = new HashMap<>();
-        for (final MethodScore score : build.scoreWithoutCoverage(30.0).scores()) {
-            final Key key = new Key(score.id().className(), score.id().methodName(), score.id().descriptor());
-            if (jacoco.containsKey(key)) {
-                ours.put(key, score.complexity());
-            }
-        }
+        final Map<Key, Integer> ours = build.scoreWithoutCoverage(30.0).scores().stream()
+                .filter(score -> jacoco.containsKey(keyOf(score)))
+                .collect(Collectors.toMap(AgreesWithJacocoTest::keyOf, MethodScore::complexity, (first, last) -> last));
 
         assertFalse(jacoco.isEmpty(), "JaCoCo lists methods");
         assertEquals(jacoco, ours);
+    }
+
+    private static Key keyOf(MethodScore score) {
+        return new Key(score.id().className(), score.id().methodName(), score.id().descriptor());
     }
 
     private static Map<Key, Integer> jacocoComplexities(Path classes) throws IOException {

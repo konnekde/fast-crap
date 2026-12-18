@@ -1,9 +1,10 @@
 package tech.konnek.fastcrap.modules.reports;
 
-import tech.konnek.fastcrap.FixedResult;
+import tech.konnek.fastcrap.*;
 import tech.konnek.fastcrap.modules.scoring.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -142,13 +143,10 @@ class ConsoleSummaryTest {
     }
 
     @Test
+    @ExtendWith(RestoresDefaultLocale.class)
     void the_lines_do_not_depend_on_the_default_locale() {
-        final Locale before = Locale.getDefault();
         Locale.setDefault(Locale.GERMANY);
-        try {
-            assertEquals(THREE_ABOVE_LINES, released.consoleLines(FixedResult.MOCK_UP, NO_FILES, RunMode.GATE));
-        } finally {
-            Locale.setDefault(before);
-        }
+
+        assertEquals(THREE_ABOVE_LINES, released.consoleLines(FixedResult.MOCK_UP, NO_FILES, RunMode.GATE));
     }
 }

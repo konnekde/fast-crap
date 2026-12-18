@@ -13,7 +13,7 @@ public final class HtmlReportFile implements ReportFile {
 
     private static final double PERCENT = 100.0;
 
-    private static final String PAGE = """
+    private static final String TEMPLATE = """
             <!DOCTYPE html>
             <html lang="en">
             <head>
@@ -96,7 +96,7 @@ public final class HtmlReportFile implements ReportFile {
 
     private static String page(ScoringResult result) {
         final String rows = result.scores().stream().map(HtmlReportFile::row).collect(Collectors.joining("\n"));
-        return PAGE.replace("{summary}", summary(result.summary())).replace("{rows}", rows);
+        return TEMPLATE.replace("{summary}", summary(result.summary())).replace("{rows}", rows);
     }
 
     private static String summary(Summary summary) {
