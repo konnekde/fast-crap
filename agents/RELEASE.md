@@ -40,7 +40,7 @@
   the self-score row reads) and also runs the binary in pinned `php` and `node` images that have no Java
   (`native-no-java.sh`); the macOS and Windows legs build with `-DskipTests`, the **check** job runs the suite.
 - The macOS leg uploads its binary as the artifact `macos-test-binary` (not `native-*`, which the release job
-  downloads); the job **native-newest-macos** on `macos-26` downloads it, builds the jar on the macOS leg's GraalVM JDK (the same pinned archive and SHA-256) and runs `native-smoke.sh`,
+  downloads); the job **native-newest-macos** on `macos-26` downloads it, builds the jar (at the release version when the run releases) on the macOS leg's GraalVM JDK (the same pinned archive and SHA-256) and runs `native-smoke.sh`,
   so the binary built on `macos-15` is proven on the newest macOS. The release job does not wait for it.
 - Linux binaries need glibc; Alpine (musl) is not supported.
 - The macOS binary ships unsigned; the README names `xattr -d com.apple.quarantine <file>` for a browser download.
