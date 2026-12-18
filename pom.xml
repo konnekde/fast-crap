@@ -58,7 +58,7 @@
     <jackson.version>2.23.1</jackson.version>
     <maven.version>3.9.16</maven.version>
     <maven-plugin-tools.version>3.15.1</maven-plugin-tools.version>
-    <maven-reporting-impl.version>4.0.0</maven-reporting-impl.version>
+    <maven-reporting-impl.version>4.1.0</maven-reporting-impl.version>
     <commons-beanutils.version>1.11.0</commons-beanutils.version>
     <commons-lang3.version>3.22.0</commons-lang3.version>
     <snappy.version>0.5</snappy.version>
@@ -66,7 +66,7 @@
     <checkstyle.version>14.5.0</checkstyle.version>
     <pmd.version>7.30.0</pmd.version>
     <spotbugs.version>4.10.5</spotbugs.version>
-    <pitest.version>1.30.2</pitest.version>
+    <pitest.version>1.31.0</pitest.version>
     <pitest-junit5.version>1.2.3</pitest-junit5.version>
   </properties>
 
@@ -211,7 +211,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-install-plugin</artifactId>
-          <version>3.1.4</version>
+          <version>3.2.0</version>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
@@ -226,7 +226,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-resources-plugin</artifactId>
-          <version>3.4.0</version>
+          <version>3.5.0</version>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
