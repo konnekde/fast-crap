@@ -66,7 +66,7 @@
     <checkstyle.version>14.5.0</checkstyle.version>
     <pmd.version>7.30.0</pmd.version>
     <spotbugs.version>4.10.5</spotbugs.version>
-    <pitest.version>1.30.2</pitest.version>
+    <pitest.version>1.31.0</pitest.version>
     <pitest-junit5.version>1.2.3</pitest-junit5.version>
   </properties>
 
