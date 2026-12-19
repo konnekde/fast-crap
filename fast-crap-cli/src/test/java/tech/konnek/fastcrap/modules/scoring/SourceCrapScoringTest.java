@@ -318,16 +318,15 @@ class SourceCrapScoringTest {
     }
 
     private static void assertPhpFixtureRowsFromCobertura(ScoringResult result, Path report) {
-        // Against the Clover row: PHPUnit names no Broken.php, and mapper and doubler hold only the line of their
-        // closure, which goes to the closure, so mapper scores 0.0 (CRAP 2.0, not 1.0).
+        // Against the Clover row: PHPUnit names no Broken.php.
         assertEquals(List.of("App\\Service\\Parser::parse", "App\\format_price", "App\\Service\\Parser::kind",
                 "App\\Service\\Parser::doubler", "App\\Service\\Parser::doubler$arrow@36",
                 "App\\Service\\Parser::mapper", "App\\Service\\Parser::mapper$closure@31"),
                 result.scores().stream().map(score -> score.id().displayName()).toList());
-        assertEquals(List.of(6.0, 6.0, 3.0, 2.0, 2.0, 2.0, 1.0),
+        assertEquals(List.of(6.0, 6.0, 3.0, 2.0, 2.0, 1.0, 1.0),
                 result.scores().stream().map(MethodScore::crap).toList());
         assertEquals(List.of(4, 2, 3, 1, 1, 1, 1), result.scores().stream().map(MethodScore::complexity).toList());
-        assertEquals(List.of(0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+        assertEquals(List.of(0.5, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0),
                 result.scores().stream().map(MethodScore::coverage).toList());
         final Summary summary = result.summary();
         assertEquals(7, summary.methods());
@@ -412,13 +411,13 @@ class SourceCrapScoringTest {
                         .toList());
         assertEquals(List.of(3, 3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
                 result.scores().stream().map(MethodScore::complexity).toList());
-        final double[] expected = {12.0, 3.0 + 1.0 / 3, 3.0, 2.0 + 4.0 / 27, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+        final double[] expected = {12.0, 3.0 + 9.0 / 64, 3.0, 2.0 + 4.0 / 27, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
                 1.0, 1.0, 1.0};
         for (int i = 0; i < expected.length; i++) {
             assertEquals(expected[i], result.scores().get(i).crap(), 1e-9);
         }
         assertEquals(0.0, result.scores().get(0).coverage());
-        assertEquals(2.0 / 3, result.scores().get(1).coverage(), 1e-9);
+        assertEquals(3.0 / 4, result.scores().get(1).coverage(), 1e-9);
         final Summary summary = result.summary();
         assertEquals(15, summary.methods());
         assertEquals(1, summary.aboveThreshold());
@@ -441,8 +440,8 @@ class SourceCrapScoringTest {
                         .toList());
         assertEquals(List.of(2, 2, 5, 2, 1, 1, 1, 1),
                 result.scores().stream().map(MethodScore::complexity).toList());
-        final double[] expectedCoverage = {0.0, 0.0, 10.0 / 13, 1.0, 0.0, 1.0, 1.0, 1.0};
-        final double[] expectedCrap = {6.0, 6.0, 675.0 / 2197 + 5, 2.0, 2.0, 1.0, 1.0, 1.0};
+        final double[] expectedCoverage = {0.0, 0.0, 3.0 / 4, 1.0, 0.0, 1.0, 1.0, 1.0};
+        final double[] expectedCrap = {6.0, 6.0, 25.0 / 64 + 5, 2.0, 2.0, 1.0, 1.0, 1.0};
         for (int i = 0; i < expectedCrap.length; i++) {
             assertEquals(expectedCoverage[i], result.scores().get(i).coverage(), 1e-9);
             assertEquals(expectedCrap[i], result.scores().get(i).crap(), 1e-9);
@@ -451,7 +450,7 @@ class SourceCrapScoringTest {
         assertEquals(8, summary.methods());
         assertEquals(3, summary.aboveThreshold());
         assertEquals(6.0, summary.highest(), 1e-9);
-        assertEquals(4.8 + 15.0 / 13 + 1, summary.crapLoad(), 1e-9);
+        assertEquals(4.8 + 5.0 / 4 + 1, summary.crapLoad(), 1e-9);
         assertEquals(37.5, summary.percentAboveThreshold(), 1e-9);
         assertEquals(List.of(), result.warnings());
     }

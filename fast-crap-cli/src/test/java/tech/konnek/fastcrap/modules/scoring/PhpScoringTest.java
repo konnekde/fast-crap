@@ -33,7 +33,7 @@ class PhpScoringTest {
 
     @Test
     void a_closure_and_its_method_each_take_the_counts_of_their_own_lines(@TempDir Path dir) throws Exception {
-        assertEquals(Map.of("App\\A::run", 0.5, "App\\A::run$closure@5", 1.0), coverages(dir, php(
+        assertEquals(Map.of("App\\A::run", 2.0 / 3, "App\\A::run$closure@5", 1.0), coverages(dir, php(
                 "namespace App;",
                 "class A { function run() {",
                 "    $a = 1;",

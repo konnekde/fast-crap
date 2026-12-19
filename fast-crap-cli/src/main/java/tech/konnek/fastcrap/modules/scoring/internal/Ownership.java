@@ -23,15 +23,24 @@ final class Ownership {
             Function<T, Position> position, boolean atStart) {
         final Map<SourceFunction, List<T>> byFunction = new LinkedHashMap<>();
         functions.forEach(function -> byFunction.put(function, new ArrayList<>()));
-        counts.forEach(count -> innermost(functions, position.apply(count), atStart).forEach(function ->
+        counts.forEach(count -> owners(functions, position.apply(count), atStart).forEach(function ->
                 byFunction.get(function).add(count)));
         return byFunction;
     }
 
-    private static List<SourceFunction> innermost(List<SourceFunction> functions, Position at, boolean atStart) {
+    private static List<SourceFunction> owners(List<SourceFunction> functions, Position at, boolean atStart) {
         final List<SourceFunction> holders = functions.stream().filter(function -> holds(function, at, atStart))
                 .toList();
-        return holders.stream().filter(holder -> holders.stream().noneMatch(other -> nests(other, holder))).toList();
+        return holders.stream().filter(holder -> holders.stream().noneMatch(other -> hides(other, holder, at)))
+                .toList();
+    }
+
+    private static boolean hides(SourceFunction inner, SourceFunction outer, Position at) {
+        return nests(inner, outer) && (at.column() != 0 || pastStartLine(inner, at.line()));
+    }
+
+    private static boolean pastStartLine(SourceFunction function, int line) {
+        return function.start().line() < line && line <= function.end().line();
     }
 
     private static boolean holds(SourceFunction function, Position at, boolean atStart) {

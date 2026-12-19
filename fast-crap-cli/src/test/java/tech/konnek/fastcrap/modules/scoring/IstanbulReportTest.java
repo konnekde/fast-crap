@@ -126,7 +126,7 @@ class IstanbulReportTest {
     static Stream<Arguments> reactFixtureRows() {
         return Stream.of(
                 Arguments.of("by line the statements, as v8 writes one per line", CoverageKind.LINE,
-                        Map.of("/src/Menu.tsx#Menu", 10.0 / 13, "/src/Menu.tsx#Menu$arrow@11", 0.0,
+                        Map.of("/src/Menu.tsx#Menu", 3.0 / 4, "/src/Menu.tsx#Menu$arrow@11", 0.0,
                                 "/src/Menu.tsx#Menu$arrow@16", 0.0, "/src/Menu.tsx#Menu$arrow@19", 0.0,
                                 "/src/Badges.jsx#Badges", 1.0, "/src/Badges.jsx#Badges$arrow@4", 1.0,
                                 "/src/List.tsx#List", 1.0, "/src/List.tsx#List$arrow@5", 1.0)),
@@ -490,6 +490,34 @@ class IstanbulReportTest {
                         List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.call(1, 26, 1),
                                 IstanbulProject.stmt(1, 19, 1), IstanbulProject.stmt(1, 32, 0)),
                         Map.of("#outer", 1.0, "#outer$arrow@1", 0.0)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("wholeLineRows")
+    void a_whole_line_statement_counts_for_the_function_holding_a_nested_one_on_its_start_line(String label,
+            String source, List<IstanbulProject.Hit> hits, Map<String, Double> expected, @TempDir Path dir)
+            throws Exception {
+        final ScoringResult result = IstanbulProject.at(dir).file("src/a.js", source).istanbul(hits).score(30.0);
+
+        assertEquals(expected, coverageByName(result, dir.resolve("src/a.js")));
+    }
+
+    static Stream<Arguments> wholeLineRows() {
+        return Stream.of(
+                Arguments.of("a one-line arrow holding a nested arrow takes the line's statement too",
+                        "function pick(a) {\n  return choose(a, (all) => all.find((s) => s.id) ?? all[0]);\n}\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.stmt(2, 0, 1)),
+                        Map.of("#pick", 1.0, "#pick$arrow@2", 1.0, "#pick$arrow@2$arrow@2", 1.0)),
+                Arguments.of("a line after a nested function's start line is the nested function's alone",
+                        "function outer(a) {\n  prepare(a);\n  run((x) => {\n    use(x);\n  });\n  return a;\n}\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.stmt(2, 0, 1),
+                                IstanbulProject.stmt(4, 0, 0), IstanbulProject.stmt(6, 0, 1)),
+                        Map.of("#outer", 1.0, "#outer$arrow@3", 0.0)),
+                Arguments.of("only a nested function's start line is shared: its end line is its body",
+                        "function outer(a) {\n  run(() =>\n    use(a)\n  );\n  return a;\n}\n",
+                        List.of(IstanbulProject.call(1, 9, 1), IstanbulProject.stmt(2, 0, 1),
+                                IstanbulProject.stmt(3, 0, 0), IstanbulProject.stmt(5, 0, 1)),
+                        Map.of("#outer", 1.0, "#outer$arrow@2", 0.5)));
     }
 
     @ParameterizedTest(name = "{0}")

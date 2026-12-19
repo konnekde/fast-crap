@@ -208,11 +208,11 @@ then score all or nothing; a report with branches in only some files gives no wa
   most 18 digits each is a read error. A `<method>`'s lines and nested `<conditions>` are not read.
   Cobertura says how many branches of a line ran, not which: two reports of one line give the larger
   count, not their union.
-- Lines carry no columns, so a line's count goes to every innermost function that holds the line.
-  Three limits follow: an outer one-line function that holds a nested one gets no count and scores 0%;
-  functions that start on one line share the line's call; and a method whose every line holds a
-  nested function (a PHP `return fn ($x) => $x;` as its only line) scores 0%, because its first
-  line, the call, goes to the nested function.
+- Lines carry no columns, so a line's count goes to the innermost functions that hold the line. The
+  start line of a nested function also counts for the function holding it (a method whose only line
+  is `return fn ($x) => $x;` shares it with the arrow); every later line of the nested function is
+  the nested function's alone. One limit follows: functions that start on one line share the line's
+  call.
 - A line that counts more than 10000 branches stops the run: `fast-crap: cannot read <report> (a line has
   condition-coverage="<value>", which counts more than 10000 branches)`.
 

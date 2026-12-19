@@ -191,7 +191,7 @@ row_react() {
   fixture react coverage-final.json.template
   both --coverage-report build/coverage-final.json --threshold 5 "${reports[@]}"
   expect_exit 1
-  expect_out 'Scored 8 methods: 3 above the threshold (37.5%), highest 6.0, CRAP load 7.0'
+  expect_out 'Scored 8 methods: 3 above the threshold (37.5%), highest 6.0, CRAP load 7.1'
   expect_json 'src/Badges.jsx'
   expect_json 'src/List.tsx'
   expect_json 'src/Menu.tsx'
