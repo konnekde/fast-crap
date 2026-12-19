@@ -302,8 +302,8 @@ class CoberturaReportTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("javascriptLineRows")
-    void line_counts_go_to_the_innermost_functions_holding_the_line(String label, String source, String classes,
-            Map<String, Double> expected, @TempDir Path dir) throws Exception {
+    void a_line_count_goes_to_the_innermost_functions_and_the_holder_of_a_start_line(String label, String source,
+            String classes, Map<String, Double> expected, @TempDir Path dir) throws Exception {
         final ScoringResult result = IstanbulProject.at(dir).file("src/x.js", source).cobertura(classes)
                 .scoreCobertura(30.0);
 
@@ -315,9 +315,10 @@ class CoberturaReportTest {
                 Arguments.of("a line count reaches every function on the line", "run(() => a(), () => b());\n",
                         coberturaClass("src/x.js", "", hit(1, 1)),
                         Map.of("/src/x.js#$arrow@1:5", 1.0, "/src/x.js#$arrow@1:16", 1.0)),
-                Arguments.of("an outer one-line function gets no count", "const f = () => [1].map(x => x);\n",
+                Arguments.of("an outer one-line function shares the line with the function it holds",
+                        "const f = () => [1].map(x => x);\n",
                         coberturaClass("src/x.js", coberturaMethod("f", hit(1, 1)), hit(1, 1)),
-                        Map.of("/src/x.js#f", 0.0, "/src/x.js#f$arrow@1", 1.0)),
+                        Map.of("/src/x.js#f", 1.0, "/src/x.js#f$arrow@1", 1.0)),
                 Arguments.of("two methods on one line share the call", "run(() => a(), () => b());\n",
                         coberturaClass("src/x.js", coberturaMethod("(anonymous_0)", hit(1, 1))
                                 + coberturaMethod("(anonymous_1)", hit(1, 0)), hit(1, 1)),
@@ -325,14 +326,14 @@ class CoberturaReportTest {
     }
 
     @Test
-    void a_method_whose_only_line_holds_a_closure_scores_zero_and_the_closure_takes_the_count(@TempDir Path dir)
+    void a_method_whose_only_line_holds_a_closure_shares_the_count_with_the_closure(@TempDir Path dir)
             throws Exception {
         final ScoringResult result = PhpProject.at(dir)
                 .file("src/m.php", "<?php\nfunction m() {\n    return fn ($x) => $x;\n}\n")
                 .cobertura(coberturaClass("src/m.php", coberturaMethod("m", hit(3, 1)), hit(3, 1)))
                 .scoreCobertura(30.0);
 
-        assertEquals(0.0, ScoreRows.row(result, "m").coverage());
+        assertEquals(1.0, ScoreRows.row(result, "m").coverage());
         assertEquals(1.0, ScoreRows.row(result, "m$arrow@3").coverage());
     }
 

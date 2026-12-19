@@ -30,6 +30,36 @@ class TypeScriptScoringTest {
     }
 
     @Test
+    void a_one_line_arrow_holding_a_nested_arrow_scores_like_its_block_form_in_a_v8_report(@TempDir Path dir)
+            throws Exception {
+        final String source = ts(
+                "export function pick(items: { id: string }[], wanted?: string): string {",
+                "  return choose(items, (all) => (wanted && all.find((s) => s.id === wanted)?.id) ?? all[0].id)",
+                "}",
+                "",
+                "export function pickBlock(items: { id: string }[], wanted?: string): string {",
+                "  return choose(items, (all) => {",
+                "    const found = wanted && all.find((s) => s.id === wanted)?.id",
+                "    return found ?? all[0].id",
+                "  })",
+                "}",
+                "",
+                "function choose(items: { id: string }[], by: (all: { id: string }[]) => string): string {",
+                "  return by(items)",
+                "}");
+        final ScoringResult result = IstanbulProject.at(dir).file("src/pick.ts", source)
+                .istanbul(IstanbulProject.call(1, 16, 3), IstanbulProject.call(5, 16, 3),
+                        IstanbulProject.call(12, 9, 3), IstanbulProject.stmt(2, 0, 3),
+                        IstanbulProject.stmt(6, 0, 3), IstanbulProject.stmt(7, 0, 3),
+                        IstanbulProject.stmt(8, 0, 3), IstanbulProject.stmt(13, 0, 3))
+                .score(30.0);
+
+        final String file = dir.resolve("src/pick.ts").toString();
+        assertEquals(1.0, ScoreRows.row(result, file + "#pick$arrow@2").coverage());
+        assertEquals(1.0, ScoreRows.row(result, file + "#pickBlock$arrow@6").coverage());
+    }
+
+    @Test
     void a_tsx_file_is_read(@TempDir Path dir) throws Exception {
         final ScoringResult result = IstanbulProject.at(dir).file("src/one.tsx", ONE).istanbul(THIN_COVERAGE)
                 .score(30.0);
