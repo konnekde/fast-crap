@@ -225,7 +225,7 @@ A build that also runs the PHP tests gates PHP in a second execution, with its o
 <plugin>
   <groupId>tech.konnek.fast-crap</groupId>
   <artifactId>fast-crap-maven-plugin</artifactId>
-  <version>2.0.1</version>
+  <version>2.1.1</version>
   <executions>
     <execution>
       <id>java</id>
