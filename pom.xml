@@ -51,7 +51,7 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
     <antlr.version>4.13.2</antlr.version>
-    <asm.version>9.10.1</asm.version>
+    <asm.version>9.11.1</asm.version>
     <jacoco.version>0.8.15</jacoco.version>
     <junit.version>5.14.5</junit.version>
     <archunit.version>1.4.1</archunit.version>
